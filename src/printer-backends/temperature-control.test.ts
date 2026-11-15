@@ -180,6 +180,27 @@ describe('Creator5Backend heater routing (HTTP-only, no legacy client)', () => {
   });
 });
 
+describe('Creator5Backend chamber capability', () => {
+  // Only the Creator 5 Pro has a chamber heater. The plain Creator 5 accepts the
+  // chamber command and does nothing, so the UI must not offer chamber control there.
+  const statusFields = (backend: Creator5Backend): Record<string, unknown> =>
+    (
+      backend as unknown as {
+        getAdditionalStatusFields(info: unknown): Record<string, unknown>;
+      }
+    ).getAdditionalStatusFields(null);
+
+  it('offers chamber control on the Creator 5 Pro', () => {
+    const backend = new Creator5Backend(backendOptions('creator-5-pro', createFiveMClient()));
+    expect(statusFields(backend).hasChamberControl).toBe(true);
+  });
+
+  it('does not offer chamber control on the plain Creator 5', () => {
+    const backend = new Creator5Backend(backendOptions('creator-5', createFiveMClient()));
+    expect(statusFields(backend).hasChamberControl).toBe(false);
+  });
+});
+
 describe('DualAPIBackend heater routing (legacy TCP preferred)', () => {
   it('prefers the legacy TCP client for the bed heater', async () => {
     const { backend, tempControl, legacy } = createDualBackend();

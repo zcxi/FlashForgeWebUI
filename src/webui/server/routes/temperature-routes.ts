@@ -11,7 +11,10 @@ import type { StandardAPIResponse } from '../../types/web-api.types';
 import type { AuthenticatedRequest } from '../auth-middleware';
 import { type RouteDependencies, resolveContext, sendErrorResponse } from './route-helpers';
 
-/** Firmware chamber temperature ceiling (matches the desktop Creator 5 card). */
+/**
+ * Chamber temperature limit (matches the desktop Creator 5 card). The printer applies no
+ * limit itself, so this cap keeps chamber targets in a safe range.
+ */
 const CHAMBER_MAX_TEMP = 80;
 
 /** Creator 5 series wire format is a fixed 4-nozzle array; valid tool indices are 0-3. */

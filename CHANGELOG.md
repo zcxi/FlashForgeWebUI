@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **README.** A new button at the top links to the wiki. The Usage and Troubleshooting sections link to the wiki, which shows how to pair a printer.
 
+### Fixed
+
+- **Creator 5 chamber control.** The dashboard showed chamber heating controls for the plain Creator 5. This printer has no chamber heater. It accepts the chamber command and does nothing. The controls now show only for the Creator 5 Pro.
+
 ## [1.2.0] - 2026-10-17
 
 This is the first stable release after 1.1.0. It contains all changes from 1.2.0-alpha.1 to 1.2.0-alpha.8. It also contains the changes in the Added, Security, and Fixed sections below. The CHANGELOG gives more detail about each alpha release.
