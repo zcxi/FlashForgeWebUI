@@ -5,7 +5,9 @@
 # Then open http://<host-ip>:3000 (default password: changeme).
 services:
   flashforge-webui:
-    image: ghcr.io/parallel-7/flashforge-webui:latest
+    # Since 1.2.1 the image is on GitLab. The old ghcr.io/parallel-7/flashforge-webui
+    # image stays at 1.2.0 and gets no updates.
+    image: registry.gitlab.com/parallel-7/flashforgewebui:latest
     container_name: flashforge-webui
     restart: unless-stopped
     # Host networking lets the WebUI discover printers with the UDP broadcast and

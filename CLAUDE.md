@@ -10,10 +10,11 @@ FlashForgeWebUI is a standalone web-based interface for controlling and monitori
 
 ## Release State
 
-- **Latest stable: [1.2.0](https://github.com/Parallel-7/FlashForgeWebUI/releases/tag/v1.2.0)** (2026-10-17). It rolls up 1.2.0-alpha.1 through alpha.8 plus the pre-release fixes (go2rtc loopback bind, AD5X Start Local gating). Released alongside FlashForgeUI-Electron 1.0.5.
-- **`alpha` is at `1.2.1-alpha.1`** (version bumped, not yet released). `main` was synced back into `alpha` after the stable cut.
+- **Moved to GitLab (2026-11).** The GitHub account was restricted, so the project lives at https://gitlab.com/parallel-7/FlashForgeWebUI. The GitHub repo (Parallel-7/FlashForgeWebUI) is frozen with a "moved" notice; GitHub Actions no longer run, and GitLab CI is not set up. The old Docker image `ghcr.io/parallel-7/flashforge-webui` is frozen at 1.2.0 — never delete it, users still pull it.
+- **Latest stable: [1.2.1](https://gitlab.com/parallel-7/FlashForgeWebUI/-/releases/v1.2.1)** (2026-11-21) — the GitLab move release: About links, README, and Docker image moved to GitLab, plus the Creator 5 chamber fix and the saved-ports fix. Previous stable: 1.2.0 (2026-10-17, released alongside FlashForgeUI-Electron 1.0.5).
+- **`alpha` is at `1.2.2-alpha.1`** (version bumped, not yet released).
 - **Pending dependency bumps:** `@ghosttypes/ff-api` 2.1.0 and `@parallel-7/slicer-meta` 1.5.3 are published on npm (the 1.0.5 / 1.2.0 releases ship ff-api 2.0.3 and slicer-meta 1.5.0). Review their changelogs and bump on `alpha`.
-- **Release flow:** `release.yml` (`workflow_dispatch`, `version` + `prerelease` inputs) reads notes from the matching `## [X.Y.Z] - date` CHANGELOG section, written in ASD-STE100 style. A stable release compares against the previous stable tag.
+- **Release flow:** built by hand — see CONTRIBUTING.md → "For maintainers: cutting releases". Binaries are built with pkg in WSL (macOS ones signed ad-hoc with `rcodesign`), uploaded to the GitLab generic package `releases/vX.Y.Z`, and linked from a GitLab release whose notes are the matching `## [X.Y.Z] - date` CHANGELOG section (ASD-STE100 style). The Docker image is built locally with `docker buildx` and pushed to `registry.gitlab.com/parallel-7/flashforgewebui`.
 
 ## Build & Development Commands
 
@@ -229,8 +230,8 @@ Default config values live in `src/types/config.ts` and are loaded through `Conf
 - Production builds use `@yao-pkg/pkg` to create standalone executables
 - Packaged assets include `dist/webui/**/*` and `resources/bin/**/*`
 
-**Docker Image** (`Dockerfile`, `compose.yaml`, `.github/workflows/docker-image.yml`):
-- Wraps the Linux release binaries (x64/arm64/armv7); it never compiles. `release.yml` calls `docker-image.yml` after the release is created, which downloads the assets, checks them against GitHub's recorded SHA-256 digests, and pushes `ghcr.io/parallel-7/flashforge-webui` (stable: `X.Y.Z`, `X.Y`, `latest`; pre-release: full version + `alpha`). It can also be dispatched by hand to (re)publish an existing release.
+**Docker Image** (`Dockerfile`, `compose.yaml`):
+- Wraps the Linux release binaries (x64/arm64/armv7); it never compiles. Since 1.2.1 it is built locally with `docker buildx` from the release binaries and pushed to `registry.gitlab.com/parallel-7/flashforgewebui` (stable: `X.Y.Z`, `X.Y`, `latest`). Until 1.2.0 it was published by `.github/workflows/docker-image.yml` to `ghcr.io/parallel-7/flashforge-webui`, which is now frozen.
 - The final stage has no `RUN`, so the multi-arch build needs no QEMU. Runs as UID 1000, `DATA_DIR=/data` (a volume), default command `--all-saved-printers`.
 - Host networking is the supported setup: UDP discovery broadcasts do not leave Docker's bridge network.
 - Originally proposed by jasonmeisel (issue #25); credit him in related commits.

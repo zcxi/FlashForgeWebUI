@@ -1,14 +1,14 @@
 # FlashForge WebUI container image.
 #
 # The image wraps the prebuilt release binaries (the same files attached to each
-# GitHub Release), so the container runs exactly what the binary users run. It
+# GitLab Release), so the container runs exactly what the binary users run. It
 # does not compile anything, which keeps multi-arch builds fast and free of QEMU.
 #
 # Build context layout expected by this Dockerfile:
 #   docker-bin/linux-amd64   <- flashforge-webui-linux-x64.bin
 #   docker-bin/linux-arm64   <- flashforge-webui-linux-arm64.bin
 #   docker-bin/linux-armv7   <- flashforge-webui-linux-armv7.bin
-# The docker-image workflow (.github/workflows/docker-image.yml) prepares it.
+# The release steps in CONTRIBUTING.md ("Releasing") prepare it.
 #
 # Originally proposed by jasonmeisel in Parallel-7/FlashForgeWebUI#25.
 
@@ -24,7 +24,7 @@ ARG TARGETVARIANT
 
 LABEL org.opencontainers.image.title="FlashForge WebUI" \
       org.opencontainers.image.description="Standalone web interface for FlashForge 3D printers" \
-      org.opencontainers.image.source="https://github.com/Parallel-7/FlashForgeWebUI" \
+      org.opencontainers.image.source="https://gitlab.com/parallel-7/FlashForgeWebUI" \
       org.opencontainers.image.licenses="MIT"
 
 COPY --chmod=0755 docker-bin/linux-${TARGETARCH}${TARGETVARIANT} /app/flashforge-webui
