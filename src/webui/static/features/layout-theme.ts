@@ -33,7 +33,7 @@ import type { WebUIComponentLayout, WebUIGridLayout } from '../grid/types.js';
 import { componentRegistry } from '../grid/WebUIComponentRegistry.js';
 import { $, showToast } from '../shared/dom.js';
 import { updateEditModeToggle } from '../ui/header.js';
-import { teardownCameraStreamElements } from './camera.js';
+import { initializeCamera } from './camera.js';
 
 export interface LayoutUiHooks {
   onConnectionStatusUpdate?: (connected: boolean) => void;
@@ -147,12 +147,11 @@ export function handleViewportChange(): void {
     return;
   }
 
-  if (!mobile && isGridInitialized()) {
+  if (mobile && isGridInitialized()) {
     saveCurrentLayoutSnapshot();
   }
 
   loadLayoutForCurrentPrinter();
-  setMobileLayout(mobile);
 }
 
 export function isMobileViewport(): boolean {
@@ -197,7 +196,6 @@ export function teardownMobileLayout(): void {
 }
 
 export function resetLayoutContainers(): void {
-  teardownCameraStreamElements();
   teardownDesktopLayout();
   teardownMobileLayout();
 }
@@ -255,23 +253,20 @@ export function sanitizeLayoutConfig(
     return Math.max(0, Math.round(value));
   };
 
-  const minW = toInteger(custom?.minW ?? defaults?.minW);
-  const minH = toInteger(custom?.minH ?? defaults?.minH);
-  const maxW = toInteger(custom?.maxW ?? defaults?.maxW);
-  const maxH = toInteger(custom?.maxH ?? defaults?.maxH);
+  const definition = componentRegistry.getDefinition(componentId);
+  const minW = Math.max(toInteger(custom?.minW ?? defaults?.minW) ?? 0, definition?.minSize.w ?? 0);
+  const minH = Math.max(toInteger(custom?.minH ?? defaults?.minH) ?? 0, definition?.minSize.h ?? 0);
+  const configuredMaxW = toInteger(custom?.maxW ?? defaults?.maxW);
+  const configuredMaxH = toInteger(custom?.maxH ?? defaults?.maxH);
+  const maxW = configuredMaxW === undefined ? undefined : Math.max(configuredMaxW, minW);
+  const maxH = configuredMaxH === undefined ? undefined : Math.max(configuredMaxH, minH);
 
-  let width = Math.max(1, toInteger(source.w) ?? toInteger(defaults?.w) ?? 1);
-  if (minW !== undefined) {
-    width = Math.max(width, minW);
-  }
+  let width = Math.max(1, minW, toInteger(source.w) ?? toInteger(defaults?.w) ?? 1);
   if (maxW !== undefined) {
     width = Math.min(width, maxW);
   }
 
-  let height = Math.max(1, toInteger(source.h) ?? toInteger(defaults?.h) ?? 1);
-  if (minH !== undefined) {
-    height = Math.max(height, minH);
-  }
+  let height = Math.max(1, minH, toInteger(source.h) ?? toInteger(defaults?.h) ?? 1);
   if (maxH !== undefined) {
     height = Math.min(height, maxH);
   }
@@ -357,6 +352,7 @@ export function applySettings(settings: WebUISettings): void {
   }
 
   updateEditModeToggle(mobile ? false : settings.editMode);
+  initializeCamera();
 }
 
 export function refreshSettingsUI(settings: WebUISettings): void {
@@ -411,9 +407,7 @@ export function loadLayoutForCurrentPrinter(): void {
 
   if (mobile) {
     mobileLayoutManager.initialize();
-    const settings = loadSettingsForSerial(serial);
-    updateCurrentSettings(settings);
-    mobileLayoutManager.load(settings.visibleComponents);
+    mobileLayoutManager.load(ALL_COMPONENT_IDS);
     setMobileLayout(true);
   } else {
     ensureGridInitialized();
@@ -486,9 +480,7 @@ export function isComponentSupported(
   }
 
   if (componentId === 'filtration-tvoc') {
-    // Shown for filtration-capable printers, and for the Creator 5 Pro which exposes
-    // a read-only TVOC air-quality reading (its filtration controls are hidden).
-    return Boolean(features.hasFiltration) || Boolean(features.isCreator5Pro);
+    return features.hasFiltration;
   }
 
   // The single-nozzle temperature card and the multi-tool (Creator 5) card are

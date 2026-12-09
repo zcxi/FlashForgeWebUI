@@ -479,7 +479,7 @@ export class DiscordNotificationService extends EventEmitter {
 
     fields.push({
       name: 'Status',
-      value: this.formatMachineStatus(status.state),
+      value: status.state,
       inline: true,
     });
 
@@ -579,23 +579,6 @@ export class DiscordNotificationService extends EventEmitter {
       default:
         return 0x95a5a6;
     }
-  }
-
-  private formatMachineStatus(state: PrinterState): string {
-    const statusMap: Record<PrinterState, string> = {
-      Ready: 'Ready',
-      Printing: 'Printing',
-      Paused: 'Paused',
-      Completed: 'Completed',
-      Error: 'Error',
-      Busy: 'Busy',
-      Calibrating: 'Calibrating',
-      Heating: 'Heating',
-      Pausing: 'Pausing',
-      Cancelled: 'Cancelled',
-    };
-
-    return statusMap[state] || state;
   }
 
   private createProgressBar(progress: number): string {

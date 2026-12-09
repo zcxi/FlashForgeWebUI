@@ -9,17 +9,18 @@
 
 import type {
   MaterialMapping,
-  SpoolAssignment,
   PendingJobStart,
   PrinterCommandResponse,
   PrinterFeaturesResponse,
   PrintJobStartResponse,
+  SpoolAssignment,
 } from '../app.js';
 import { getCurrentSettings, state } from '../core/AppState.js';
 import { apiRequest, sendCommand } from '../core/Transport.js';
 import { $, hideElement, showToast } from '../shared/dom.js';
 import { isAD5XJobFile, isMultiColorJobFile } from '../shared/formatting.js';
 import { loadFileList, showTemperatureDialog, type TemperatureTarget } from '../ui/dialogs.js';
+import { renderJobCommandControls, requestJobCommand } from './job-commands.js';
 import { openJobUploadModal } from './job-upload.js';
 import { applySettings, refreshSettingsUI } from './layout-theme.js';
 import { openMaterialMatchingModal } from './material-matching.js';
@@ -77,6 +78,7 @@ export async function loadPrinterFeatures(): Promise<void> {
 }
 
 export function updateFeatureVisibility(): void {
+  renderJobCommandControls();
   if (!state.printerFeatures) {
     return;
   }
@@ -263,13 +265,13 @@ export function setupJobControlEventHandlers(): void {
           await sendPrinterCommand('control/home');
           break;
         case 'btn-pause':
-          await sendPrinterCommand('control/pause');
+          await requestJobCommand('pause');
           break;
         case 'btn-resume':
-          await sendPrinterCommand('control/resume');
+          await requestJobCommand('resume');
           break;
         case 'btn-cancel':
-          await sendPrinterCommand('control/cancel');
+          await requestJobCommand('cancel');
           break;
         case 'btn-bed-set':
           showTemperatureDialog({ kind: 'bed' });

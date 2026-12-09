@@ -29,8 +29,8 @@ const COMPONENT_DEFINITIONS: Record<string, WebUIComponentDefinition> = {
   controls: {
     id: 'controls',
     displayName: 'Controls',
-    defaultSize: { w: 6, h: 4 },
-    minSize: { w: 2, h: 2 },
+    defaultSize: { w: 6, h: 5 },
+    minSize: { w: 4, h: 5 },
     defaultPosition: { x: 6, y: 0 },
   },
   'model-preview': {
@@ -38,7 +38,7 @@ const COMPONENT_DEFINITIONS: Record<string, WebUIComponentDefinition> = {
     displayName: 'Model Preview',
     defaultSize: { w: 6, h: 2 },
     minSize: { w: 2, h: 2 },
-    defaultPosition: { x: 6, y: 4 },
+    defaultPosition: { x: 6, y: 5 },
   },
   'printer-state': {
     id: 'printer-state',
@@ -73,14 +73,14 @@ const COMPONENT_DEFINITIONS: Record<string, WebUIComponentDefinition> = {
     displayName: 'Job Progress',
     defaultSize: { w: 6, h: 2 },
     minSize: { w: 2, h: 2 },
-    defaultPosition: { x: 6, y: 6 },
+    defaultPosition: { x: 6, y: 7 },
   },
   'job-details': {
     id: 'job-details',
     displayName: 'Job Details',
     defaultSize: { w: 6, h: 3 },
     minSize: { w: 2, h: 2 },
-    defaultPosition: { x: 6, y: 8 },
+    defaultPosition: { x: 6, y: 9 },
   },
   'spoolman-tracker': {
     id: 'spoolman-tracker',
@@ -103,11 +103,15 @@ const COMPONENT_TEMPLATES: Record<string, WebUIComponentTemplate> = {
     id: 'camera',
     html: `
       <div class="panel panel-camera" id="camera-panel">
-        <div class="panel-header">Camera</div>
+        <div class="panel-header camera-header">
+          <span>Camera</span>
+          <button type="button" id="camera-reconnect" class="control-btn" hidden>Reconnect</button>
+        </div>
         <div class="panel-content camera-panel-content" id="camera-container">
-          <div id="camera-placeholder" class="no-camera">Camera Unavailable</div>
+          <div id="camera-placeholder" class="no-camera" role="status">Camera unavailable</div>
           <div id="camera-fps-overlay" class="camera-fps-overlay hidden">-- FPS</div>
         </div>
+        <div id="printguard-panel" class="printguard-panel" hidden></div>
       </div>
     `,
   },
@@ -116,28 +120,21 @@ const COMPONENT_TEMPLATES: Record<string, WebUIComponentTemplate> = {
     html: `
       <div class="panel" id="control-grid">
         <div class="panel-header">Controls</div>
-        <div class="panel-content">
-          <div class="btn-row">
+        <div class="panel-content controls-content">
+          <div id="job-actions" class="job-actions" role="group" aria-label="Current print">
+            <button id="btn-pause" class="control-btn" disabled>Pause</button>
+            <button id="btn-resume" class="control-btn" disabled>Resume</button>
+            <button id="btn-cancel" class="control-btn" disabled>Cancel Print</button>
+            <p id="job-command-status" role="status" hidden></p>
+          </div>
+          <div class="utility-actions">
             <button id="btn-led-on" class="control-btn">LED On</button>
             <button id="btn-clear-status" class="control-btn">Clear Status</button>
-          </div>
-          <div class="btn-row">
             <button id="btn-led-off" class="control-btn">LED Off</button>
             <button id="btn-home-axes" class="control-btn">Home Axes</button>
-          </div>
-          <div class="btn-row">
-            <button id="btn-pause" class="control-btn">Pause</button>
-            <button id="btn-resume" class="control-btn">Resume</button>
-          </div>
-          <div class="btn-row">
-            <button id="btn-cancel" class="control-btn">Cancel Print</button>
             <button id="btn-start-recent" class="control-btn">Recent Files</button>
-          </div>
-          <div class="btn-row">
             <button id="btn-start-local" class="control-btn">Local Files</button>
             <button id="btn-refresh" class="control-btn">Refresh Status</button>
-          </div>
-          <div class="btn-row">
             <button id="btn-upload-job" class="control-btn">Upload Job</button>
           </div>
         </div>
@@ -276,7 +273,7 @@ const COMPONENT_TEMPLATES: Record<string, WebUIComponentTemplate> = {
     html: `
       <div class="panel" id="job-details-panel">
         <div class="panel-header">Job Details</div>
-        <div class="panel-content">
+        <div class="panel-content job-details-content">
           <div class="detail-row">
             <span>Layer:</span>
             <span id="layer-info">-- / --</span>
@@ -286,8 +283,12 @@ const COMPONENT_TEMPLATES: Record<string, WebUIComponentTemplate> = {
             <span id="elapsed-time">--:--</span>
           </div>
           <div class="detail-row">
-            <span>Eta:</span>
+            <span>Time remaining:</span>
             <span id="time-remaining">--:--</span>
+          </div>
+          <div class="detail-row">
+            <span>Finishes at:</span>
+            <span id="finishes-at">--:--</span>
           </div>
           <div class="detail-row">
             <span>Weight:</span>
@@ -391,15 +392,15 @@ const COMPONENT_TEMPLATES: Record<string, WebUIComponentTemplate> = {
 
 const DEFAULT_LAYOUT_COMPONENTS: WebUIComponentLayoutMap = {
   camera: { x: 0, y: 0, w: 6, h: 6 },
-  controls: { x: 6, y: 0, w: 6, h: 4 },
-  'model-preview': { x: 6, y: 4, w: 6, h: 2 },
+  controls: { x: 6, y: 0, w: 6, h: 5 },
+  'model-preview': { x: 6, y: 5, w: 6, h: 2 },
   'printer-state': { x: 0, y: 6, w: 3, h: 2 },
   'temp-control': { x: 3, y: 6, w: 3, h: 2 },
   'creator5-temperature': { x: 3, y: 6, w: 3, h: 4 },
-  'job-progress': { x: 6, y: 6, w: 6, h: 2 },
+  'job-progress': { x: 6, y: 7, w: 6, h: 2 },
   'filtration-tvoc': { x: 0, y: 8, w: 3, h: 2 },
   'spoolman-tracker': { x: 3, y: 8, w: 3, h: 2 },
-  'job-details': { x: 6, y: 8, w: 6, h: 3 },
+  'job-details': { x: 6, y: 9, w: 6, h: 3 },
   'ifs-station': { x: 0, y: 11, w: 4, h: 3 },
 };
 

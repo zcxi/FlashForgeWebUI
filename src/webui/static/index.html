@@ -9,9 +9,18 @@
   <link rel="stylesheet" href="gridstack.min.css">
   <link rel="stylesheet" href="gridstack-extra.min.css">
   <link rel="stylesheet" href="webui.css">
+  <link rel="stylesheet" href="printguard.css">
   <script src="lucide.min.js"></script>
 </head>
 <body>
+  <dialog id="printguard-evidence" aria-labelledby="printguard-evidence-title">
+    <form method="dialog">
+      <h2 id="printguard-evidence-title">PrintGuard stop snapshot</h2>
+      <button type="submit" class="btn btn-secondary">Close</button>
+    </form>
+    <p id="printguard-evidence-status" role="status"></p>
+    <img id="printguard-evidence-image" alt="Printer camera frame that triggered the automatic stop" hidden>
+  </dialog>
   <div class="app-container">
     <!-- Login Screen (initially visible) -->
     <div id="login-screen" class="login-screen">

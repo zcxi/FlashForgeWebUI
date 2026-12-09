@@ -1,0 +1,61 @@
+.printguard-panel {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--border-color);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.printguard-panel p {
+  margin: 0.15rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.printguard-panel [data-printguard='policy'],
+.printguard-panel [data-printguard='sample'] {
+  color: var(--text-color-muted);
+}
+
+.printguard-panel [data-printguard='evidence'] {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 0.25rem 0;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+
+#printguard-evidence {
+  width: min(46rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  margin: auto;
+  padding: 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 0.5rem;
+  color: var(--text-color);
+  background: var(--dark-bg);
+}
+
+#printguard-evidence::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+
+#printguard-evidence form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+#printguard-evidence h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+#printguard-evidence img {
+  width: 100%;
+  max-height: calc(100dvh - 8rem);
+  margin-top: 1rem;
+  object-fit: contain;
+}

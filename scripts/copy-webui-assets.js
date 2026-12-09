@@ -14,7 +14,7 @@ const packageJson = require('../package.json');
 // Configuration
 const srcDir = 'src/webui/static';
 const destDir = 'dist/webui/static';
-const filesToCopy = ['index.html', 'webui.css', 'gridstack-extra.min.css', 'favicon.png'];
+const filesToCopy = ['index.html', 'webui.css', 'printguard.css', 'gridstack-extra.min.css', 'favicon.png'];
 
 // Vendor library to copy from node_modules
 const vendorLibraries = [

@@ -97,7 +97,7 @@ export async function apiRequestWithMetadata<T>(
   return performRequest<T>(endpoint, options);
 }
 
-type StatusUpdateCallback = (status: PrinterStatus) => void;
+type StatusUpdateCallback = (status: PrinterStatus | null) => void;
 type SpoolmanUpdateCallback = (contextId: string, spool: ActiveSpoolData | null) => void;
 type ConnectionChangeCallback = (connected: boolean) => void;
 type RebootStatusCallback = (contextId: string, payload: RebootStatusPayload) => void;
@@ -203,12 +203,9 @@ function handleWebSocketMessage(message: WebSocketMessage): void {
       break;
 
     case 'STATUS_UPDATE':
-      if (message.status) {
-        const status = message.status;
-        statusUpdateCallbacks.forEach((callback) => {
-          callback(status);
-        });
-      }
+      statusUpdateCallbacks.forEach((callback) => {
+        callback(message.status ?? null);
+      });
       break;
 
     case 'ERROR':

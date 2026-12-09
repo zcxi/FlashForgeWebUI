@@ -61,6 +61,7 @@ const ACTIVE_STATES: ReadonlySet<PrinterState> = new Set<PrinterState>([
   'Printing',
   'Paused',
   'Pausing',
+  'Canceling',
   'Heating',
   'Calibrating',
   'Busy',
@@ -188,7 +189,7 @@ export class StationUsageTracker {
 
   /** Handle one polled status. Public for tests. */
   public handleStatusUpdated = (status: PrinterStatus): void => {
-    if (this.disposed) {
+    if (this.disposed || status.state === 'Unknown') {
       return;
     }
     const key = this.storeKey();

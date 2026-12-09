@@ -4,16 +4,21 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@ghosttypes/ff-api@2.0.3':
+    hash: 0516f55a3fe24f0a5a8185660037508e92a2a7a2ed7087a8bf3b1a2c58744311
+    path: patches/@ghosttypes__ff-api@2.0.3.patch
+
 importers:
 
   .:
     dependencies:
       '@ghosttypes/ff-api':
-        specifier: ^2.0.3
-        version: 2.0.3
+        specifier: 2.0.3
+        version: 2.0.3(patch_hash=0516f55a3fe24f0a5a8185660037508e92a2a7a2ed7087a8bf3b1a2c58744311)
       '@parallel-7/slicer-meta':
-        specifier: 1.5.0
-        version: 1.5.0
+        specifier: 1.6.0
+        version: 1.6.0
       axios:
         specifier: ^1.20.0
         version: 1.20.0
@@ -770,8 +775,9 @@ packages:
   '@nodable/entities@3.0.0':
     resolution: {integrity: sha512-8L9xFeTYKhm49xfIypoe2W5wV1m/3Z58kT+7kR9A8OyFxcPduI4VmxaUMQyKYrRjUoLLSXv6EKKID5Tvj9cUVw==}
 
-  '@parallel-7/slicer-meta@1.5.0':
-    resolution: {integrity: sha512-2+vkKyGpJpzh8T9etXi5XYGVPNmcWnUZZ95fM2j4VQ2m1vXChCJ8uInk3QbAPXPBuIE/y7IE5avhBP/UULm7Hg==}
+  '@parallel-7/slicer-meta@1.6.0':
+    resolution: {integrity: sha512-cth5chImTaN99mV+Zmb/pXxuHyZasSckG5OkiBfnMJnfZbRYSOiRcPTGDjVh8cHOMY/uoAH5u+f20D/iJO1nFg==}
+    engines: {node: '>=20'}
 
   '@paralleldrive/cuid2@2.3.1':
     resolution: {integrity: sha512-XO7cAxhnTZl0Yggq6jOgjiOHhbgcO4NqFqwSmQpjK3b6TEE6Uj/jfSk6wzYyemh3+I0sHirKSetjQwn5cZktFw==}
@@ -3044,7 +3050,7 @@ snapshots:
   '@esbuild/win32-x64@0.27.3':
     optional: true
 
-  '@ghosttypes/ff-api@2.0.3':
+  '@ghosttypes/ff-api@2.0.3(patch_hash=0516f55a3fe24f0a5a8185660037508e92a2a7a2ed7087a8bf3b1a2c58744311)':
     dependencies:
       axios: 1.20.0
       form-data: 4.0.6
@@ -3280,7 +3286,7 @@ snapshots:
 
   '@nodable/entities@3.0.0': {}
 
-  '@parallel-7/slicer-meta@1.5.0':
+  '@parallel-7/slicer-meta@1.6.0':
     dependencies:
       adm-zip: 0.5.16
       date-fns: 4.1.0

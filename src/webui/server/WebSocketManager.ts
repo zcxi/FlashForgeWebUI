@@ -18,9 +18,9 @@
  * - Message types: AUTH_SUCCESS, STATUS_UPDATE, ERROR, COMMAND_RESULT, PONG
  */
 
+import type { Duplex } from 'node:stream';
 import { EventEmitter } from 'events';
 import type * as http from 'http';
-import type { Duplex } from 'node:stream';
 import { type RawData, WebSocket, WebSocketServer } from 'ws';
 import { getPrinterBackendManager } from '../../managers/PrinterBackendManager';
 import { getPrinterContextManager } from '../../managers/PrinterContextManager';
@@ -420,7 +420,7 @@ export class WebSocketManager extends EventEmitter {
         const statusMessage: WebSocketMessage = {
           type: 'STATUS_UPDATE',
           timestamp: new Date().toISOString(),
-          status: this.formatPollingData(activePollingData),
+          status: this.formatPollingData(activePollingData.contextId, activePollingData.data),
         };
         this.sendToClient(ws, statusMessage);
       } else {
@@ -448,7 +448,7 @@ export class WebSocketManager extends EventEmitter {
         const statusMessage: WebSocketMessage = {
           type: 'STATUS_UPDATE',
           timestamp: new Date().toISOString(),
-          status: this.formatPollingData(activePollingData),
+          status: this.formatPollingData(activePollingData.contextId, activePollingData.data),
         };
         this.sendToClient(ws, statusMessage);
       } else {
@@ -468,7 +468,7 @@ export class WebSocketManager extends EventEmitter {
   /**
    * Format polling data for WebSocket transmission
    */
-  private formatPollingData(data: PollingData): PrinterStatusData | null {
+  private formatPollingData(contextId: string, data: PollingData): PrinterStatusData | null {
     if (!data.printerStatus) {
       return null;
     }
@@ -498,6 +498,11 @@ export class WebSocketManager extends EventEmitter {
 
     return {
       printerState: status.state, // Note: 'state' not 'printerState'
+      firmwareState: status.firmwareState,
+      contextId,
+      printerConnected: data.isConnected,
+      observedAt: status.lastUpdate.getTime(),
+      statusAgeMs: Math.max(0, Date.now() - status.lastUpdate.getTime()),
       bedTemperature: Math.round(bedTemp.current),
       bedTargetTemperature: Math.round(bedTemp.target),
       nozzleTemperature: Math.round(extruderTemp.current),
@@ -563,7 +568,7 @@ export class WebSocketManager extends EventEmitter {
       return;
     }
 
-    const formattedStatus = this.formatPollingData(data);
+    const formattedStatus = this.formatPollingData(contextId, data);
     if (!formattedStatus) {
       console.log('[WebSocketManager] No formatted status to broadcast');
       return;
@@ -670,13 +675,14 @@ export class WebSocketManager extends EventEmitter {
     return contextManager.getActiveContextId();
   }
 
-  private getActivePollingData(): PollingData | null {
+  private getActivePollingData(): { contextId: string; data: PollingData } | null {
     const activeContextId = this.getActiveContextId();
     if (!activeContextId) {
       return null;
     }
 
-    return this.latestPollingDataByContext.get(activeContextId) ?? null;
+    const data = this.latestPollingDataByContext.get(activeContextId);
+    return data ? { contextId: activeContextId, data } : null;
   }
 
   /**

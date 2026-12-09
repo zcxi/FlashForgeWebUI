@@ -7,135 +7,174 @@
  */
 
 import type { CameraProxyConfigResponse } from '../app.js';
-import { state } from '../core/AppState.js';
+import { getCurrentContextId, state } from '../core/AppState.js';
 import { apiRequest } from '../core/Transport.js';
-import { $, hideElement, showElement } from '../shared/dom.js';
+import { $ } from '../shared/dom.js';
 
 interface VideoRTCElement extends HTMLElement {
   src: string;
   mode: string;
   media: string;
+  ondisconnect(): void;
 }
 
-let videoRtcElement: VideoRTCElement | null = null;
-let showFpsOverlay = false;
-
-function updateFpsDisplay(): void {
-  const overlay = $('camera-fps-overlay');
-  if (!overlay) {
-    return;
-  }
-
-  if (!showFpsOverlay) {
-    overlay.classList.add('hidden');
-    return;
-  }
-
-  overlay.classList.remove('hidden');
-  overlay.textContent = videoRtcElement ? 'Streaming' : 'Offline';
+interface CameraConnection {
+  readonly container: HTMLElement;
+  readonly contextId: string | null;
+  readonly authToken: string | null;
+  readonly controller: AbortController;
+  player?: VideoRTCElement;
+  showFpsOverlay?: boolean;
 }
 
-function destroyVideoRtcPlayer(): void {
-  if (videoRtcElement) {
-    try {
-      videoRtcElement.remove();
-    } catch (error) {
-      console.warn('[Camera] Failed to destroy video-rtc player:', error);
-    } finally {
-      videoRtcElement = null;
-    }
+const FIRST_FRAME_TIMEOUT_MS = 10000;
+let connection: CameraConnection | null = null;
+
+function setCameraMessage(container: HTMLElement, message: string): void {
+  const placeholder = container.querySelector('#camera-placeholder');
+  if (placeholder) {
+    placeholder.textContent = message;
+    placeholder.classList.toggle('hidden', !message);
+  }
+}
+
+function setCameraStreaming(current: CameraConnection, streaming: boolean): void {
+  const overlay = current.container.querySelector('#camera-fps-overlay');
+  if (overlay) {
+    overlay.classList.toggle('hidden', !current.showFpsOverlay || !streaming);
+    overlay.textContent = streaming ? 'Streaming' : 'Offline';
   }
 }
 
 export function teardownCameraStreamElements(): void {
-  showFpsOverlay = false;
-  destroyVideoRtcPlayer();
-
-  const placeholder = $('camera-placeholder');
-  if (placeholder) {
-    placeholder.textContent = 'Camera offline';
+  const current = connection;
+  connection = null;
+  if (current) {
+    current.controller.abort();
+    current.player?.ondisconnect();
+    current.player?.remove();
+    setCameraStreaming(current, false);
+    setCameraMessage(current.container, 'Camera offline');
   }
-  showElement('camera-placeholder');
-
-  updateFpsDisplay();
 }
 
-function createVideoRtcElement(wsUrl: string, mode: string): VideoRTCElement {
-  const element = document.createElement('video-rtc') as VideoRTCElement;
-
-  element.src = wsUrl;
-  element.mode = mode;
-  element.media = 'video';
-
-  element.style.width = '100%';
-  element.style.height = '100%';
-  element.style.objectFit = 'cover';
-  element.style.display = 'block';
-
-  return element;
+function isCurrentConnection(current: CameraConnection): boolean {
+  return (
+    connection === current &&
+    current.container.isConnected &&
+    current.contextId === getCurrentContextId() &&
+    current.authToken === state.authToken
+  );
 }
 
-export async function loadCameraStream(): Promise<void> {
-  const cameraPlaceholder = $('camera-placeholder');
-  const cameraContainer = $('camera-container');
+function watchFirstFrame(current: CameraConnection, player: VideoRTCElement): void {
+  const video = player.querySelector('video');
+  if (!video) return;
 
-  if (!cameraPlaceholder || !cameraContainer) {
-    console.error('[Camera] Required DOM elements not found');
+  const observer = new MutationObserver(() => {
+    if (video.poster) showVideo();
+  });
+  const timeout = window.setTimeout(() => {
+    if (isCurrentConnection(current)) {
+      setCameraMessage(current.container, 'Waiting for video. Reconnect to retry.');
+    }
+  }, FIRST_FRAME_TIMEOUT_MS);
+
+  function cleanup(): void {
+    observer.disconnect();
+    window.clearTimeout(timeout);
+    video?.removeEventListener('loadeddata', showVideo);
+    current.controller.signal.removeEventListener('abort', cleanup);
+  }
+
+  function showVideo(): void {
+    cleanup();
+    if (isCurrentConnection(current)) {
+      setCameraMessage(current.container, '');
+      setCameraStreaming(current, true);
+    }
+  }
+
+  // go2rtc displays MJPEG with the video element's poster instead of playing it.
+  observer.observe(video, { attributes: true, attributeFilter: ['poster'] });
+  video.addEventListener('loadeddata', showVideo, { once: true });
+  current.controller.signal.addEventListener('abort', cleanup, { once: true });
+  if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA || video.poster) showVideo();
+}
+
+async function loadCameraStream(container: HTMLElement): Promise<void> {
+  const contextId = getCurrentContextId();
+  const authToken = state.authToken;
+  if (
+    connection?.container === container &&
+    connection.contextId === contextId &&
+    connection.authToken === authToken
+  ) {
     return;
   }
 
-  if (state.authRequired && !state.authToken) {
-    console.warn('[Camera] Skipping stream load due to missing auth token');
-    teardownCameraStreamElements();
-    return;
-  }
+  teardownCameraStreamElements();
+  const current: CameraConnection = {
+    container,
+    contextId,
+    authToken,
+    controller: new AbortController(),
+  };
+  connection = current;
+  setCameraMessage(container, 'Connecting to camera…');
 
   try {
-    const config = await apiRequest<CameraProxyConfigResponse>('/api/camera/proxy-config');
-
+    const query = contextId ? `?${new URLSearchParams({ contextId })}` : '';
+    const config = await apiRequest<CameraProxyConfigResponse>(`/api/camera/proxy-config${query}`, {
+      signal: current.controller.signal,
+    });
+    if (!isCurrentConnection(current)) return;
     if (!config.success) {
       throw new Error(config.error || 'Failed to get camera configuration');
     }
-
     if (!config.wsUrl) {
       throw new Error('No WebSocket URL provided for camera stream');
     }
 
-    destroyVideoRtcPlayer();
-    hideElement('camera-placeholder');
+    await customElements.whenDefined('video-rtc');
+    if (!isCurrentConnection(current)) return;
+    const wsUrl = new URL(config.wsUrl, window.location.href);
+    if (authToken) wsUrl.searchParams.set('token', authToken);
 
-    showFpsOverlay = config.showCameraFps ?? false;
-
-    // Append auth token for the WebUI camera proxy; video-rtc resolves the
-    // relative path against the page origin (ws:// or wss:// as appropriate)
-    const wsUrl = state.authToken
-      ? `${config.wsUrl}&token=${encodeURIComponent(state.authToken)}`
-      : config.wsUrl;
-
-    const mode = config.mode || 'webrtc,mse,mjpeg';
-    videoRtcElement = createVideoRtcElement(wsUrl, mode);
-    cameraContainer.appendChild(videoRtcElement);
-
-    console.log(`[Camera] go2rtc stream started: ${config.wsUrl} (mode: ${mode})`);
-    updateFpsDisplay();
+    const player = document.createElement('video-rtc') as VideoRTCElement;
+    player.mode = config.mode || 'webrtc,mse,mjpeg';
+    player.media = 'video';
+    player.src = wsUrl.href;
+    current.showFpsOverlay = config.showCameraFps;
+    current.player = player;
+    container.appendChild(player);
+    watchFirstFrame(current, player);
   } catch (error) {
-    console.error('[Camera] Failed to load camera stream:', error);
-
+    if (!isCurrentConnection(current)) return;
     teardownCameraStreamElements();
-
-    if (cameraPlaceholder) {
-      const errorMessage = error instanceof Error ? error.message : 'Camera Configuration Error';
-      cameraPlaceholder.textContent = errorMessage;
-    }
-    showElement('camera-placeholder');
+    const message = error instanceof Error ? error.message : 'Camera configuration error';
+    setCameraMessage(container, message);
   }
 }
 
 export function initializeCamera(): void {
-  if (!state.printerFeatures?.hasCamera) {
+  const container = $('camera-container');
+  const reconnect = $('camera-reconnect') as HTMLButtonElement | null;
+  const available =
+    state.printerFeatures?.hasCamera === true && (!state.authRequired || Boolean(state.authToken));
+
+  if (reconnect) {
+    reconnect.hidden = !available;
+    reconnect.onclick = () => {
+      teardownCameraStreamElements();
+      initializeCamera();
+    };
+  }
+
+  if (!available || !container || container.closest('.grid-item-hidden, .hidden, [hidden]')) {
     teardownCameraStreamElements();
     return;
   }
 
-  void loadCameraStream();
+  void loadCameraStream(container);
 }

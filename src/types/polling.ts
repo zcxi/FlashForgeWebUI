@@ -47,7 +47,14 @@ export type PrinterState =
   | 'Calibrating'
   | 'Heating'
   | 'Pausing'
-  | 'Cancelled';
+  | 'Canceling'
+  | 'Cancelled'
+  | 'Loading'
+  | 'Downloading'
+  | 'Cloud slicing'
+  | 'Sending'
+  | 'Unzipping'
+  | 'Unknown';
 
 // ============================================================================
 // TEMPERATURE DATA
@@ -146,6 +153,7 @@ export interface CumulativeStats {
  */
 export interface PrinterStatus {
   state: PrinterState;
+  firmwareState?: string;
   temperatures: PrinterTemperatures;
   /**
    * Per-tool nozzle temperatures for multi-tool printers (Creator 5 series, one

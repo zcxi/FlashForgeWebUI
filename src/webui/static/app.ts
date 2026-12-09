@@ -48,6 +48,7 @@ import {
   startPrintJob,
   updateFeatureVisibility,
 } from './features/job-control.js';
+import { trackJobTelemetry } from './features/job-commands.js';
 import {
   applyDefaultTheme,
   applySettings,
@@ -67,6 +68,7 @@ import { refreshCalibrationButton, setupCalibration } from './features/calibrati
 import { refreshFileManagerButton, setupFileManager } from './features/file-manager.js';
 import { refreshIfsStationCard, setupIfsStationCard } from './features/ifs-station.js';
 import { setupJobUpload } from './features/job-upload.js';
+import { refreshPrintGuard, resetPrintGuard, setupPrintGuard } from './features/printguard.js';
 import { refreshRebootButton, setupReboot } from './features/reboot.js';
 import { refreshSSHSettings, setupSSHSettings } from './features/ssh.js';
 import { initializeDiscovery } from './features/printer-discovery.js';
@@ -143,6 +145,11 @@ export interface ToolTemperature {
 
 export interface PrinterStatus {
   printerState: string;
+  firmwareState?: string;
+  contextId?: string;
+  printerConnected?: boolean;
+  observedAt?: number;
+  statusAgeMs?: number;
   bedTemperature: number;
   bedTargetTemperature: number;
   nozzleTemperature: number;
@@ -182,7 +189,6 @@ export interface PrinterFeatures {
   ledUsesLegacyAPI?: boolean; // Whether custom LED control is enabled
   /** Multi-tool printer (Creator 5 series) — gates the per-tool temperature card. */
   hasMultiTool?: boolean;
-  /** Creator 5 Pro — gates the read-only TVOC air-quality display. */
   isCreator5Pro?: boolean;
   /** Raw G-code passthrough availability; gates the Home Axes (~G28) button. */
   gcodeCommands?: {
@@ -220,7 +226,9 @@ export interface ApiResponse {
   error?: string;
 }
 
-export type PrinterCommandResponse = ApiResponse;
+export interface PrinterCommandResponse extends ApiResponse {
+  requestedAt?: number;
+}
 
 export interface PrinterFeaturesResponse extends ApiResponse {
   features?: PrinterFeatures;
@@ -473,9 +481,16 @@ export interface SlotConfigResponse extends ApiResponse {
 
 onConnectionChange((connected) => {
   updateConnectionStatus(connected);
+  if (!connected) {
+    trackJobTelemetry(null);
+    updatePrinterStatus(null);
+  }
 });
 
 onStatusUpdate((status) => {
+  const contextId = getCurrentContextId();
+  if (contextId && status?.contextId && status.contextId !== contextId) return;
+  trackJobTelemetry(status);
   updatePrinterStatus(status);
   void refreshIfsStationCard();
 });
@@ -522,6 +537,7 @@ async function initialize(): Promise<void> {
   setupJobControlEventHandlers();
   setupMaterialMatchingHandlers();
   setupJobUpload();
+  setupPrintGuard();
   setupSpoolmanHandlers();
   setupIfsStationCard();
   setupFileManager();
@@ -539,6 +555,7 @@ async function initialize(): Promise<void> {
 
   const contextHandlers = {
     onContextSwitched: async () => {
+      void refreshPrintGuard();
       await loadPrinterFeatures();
       await loadSpoolmanConfig();
       initializeCamera();
@@ -554,6 +571,7 @@ async function initialize(): Promise<void> {
       await loadWebUITheme();
       await handlePostLoginTasks();
     },
+    onLogout: resetPrintGuard,
   });
 
   initializeContextSwitching(contextHandlers);
@@ -566,6 +584,7 @@ async function initialize(): Promise<void> {
     onAfterLayoutRefresh: () => {
       updateFeatureVisibility();
       initializeCamera();
+      void refreshPrintGuard();
     },
   });
 
@@ -599,6 +618,7 @@ async function handlePostLoginTasks(): Promise<void> {
     await loadSpoolmanConfig();
 
     initializeCamera();
+    void refreshPrintGuard();
     void refreshFileManagerButton();
     void refreshCalibrationButton();
     void refreshRebootButton();
