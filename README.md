@@ -23,6 +23,19 @@
 > - **Docker users:** the image moved to `registry.gitlab.com/parallel-7/flashforgewebui`. The old `ghcr.io` image stays at 1.2.0. [Switch in one step](#switching-from-ghcrio).
 > - **Issues and the wiki** are on GitLab too: [Issues](https://gitlab.com/parallel-7/FlashForgeWebUI/-/issues) · [Wiki](https://gitlab.com/parallel-7/FlashForgeWebUI/-/wikis/home).
 
+## Tailnet Home source build
+
+This fork tracks the upstream GitLab stable branch. `Dockerfile.source` builds the WebUI from this checkout with the pinned pnpm lockfile and the bundled go2rtc binaries. The container keeps printer credentials and settings in its `/data` volume.
+
+```bash
+revision=$(git rev-parse HEAD)
+docker build -f Dockerfile.source --build-arg SOURCE_REVISION="$revision" \
+  -t tailnet-home/flashforge-webui:"$revision" .
+```
+
+Tailnet Home maintains the loopback port and private Tailscale route. See [its printer deployment guide](https://github.com/zcxi/tailnet-home/tree/main/services/printer).
+
+
 <div align="center">
   <b>New here?</b> Follow <a href="https://gitlab.com/parallel-7/FlashForgeWebUI/-/wikis/1.-Pairing-your-printer">Pairing your printer</a> in the wiki to connect your first printer.
 </div>

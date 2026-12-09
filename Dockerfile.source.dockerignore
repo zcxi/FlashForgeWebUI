@@ -1,0 +1,12 @@
+*
+!package.json
+!pnpm-lock.yaml
+!tsconfig.json
+!scripts/
+!scripts/**
+!src/
+!src/**
+!resources/
+!resources/bin/
+!resources/bin/linux-*/
+!resources/bin/linux-*/go2rtc
