@@ -67,3 +67,38 @@ describe('PrinterDataTransformer — Creator 5 multi-tool', () => {
     expect(status?.temperatures.chamber).toBeUndefined();
   });
 });
+
+describe('PrinterDataTransformer — firmware states', () => {
+  it.each([
+    ['loading', 'Loading'],
+    ['canceling', 'Canceling'],
+    ['cancel', 'Cancelled'],
+    ['calibrate_doing', 'Calibrating'],
+    ['downloading', 'Downloading'],
+    ['cloud_slicing', 'Cloud slicing'],
+    ['sending', 'Sending'],
+    ['unzipping', 'Unzipping'],
+    ['busy', 'Busy'],
+    ['future_state', 'Unknown'],
+    ['constructor', 'Unknown'],
+  ])('normalizes %s and retains the firmware state', (firmwareState, state) => {
+    expect(
+      printerDataTransformer.transformPrinterStatus({ printerState: firmwareState })
+    ).toMatchObject({
+      firmwareState,
+      state,
+      connectionStatus: 'connected',
+    });
+  });
+
+  it('shows the current job while the printer is stopping it', () => {
+    expect(
+      printerDataTransformer.transformPrinterStatus({
+        printerState: 'canceling',
+        currentJob: 'part.3mf',
+      })
+    ).toMatchObject({
+      currentJob: { fileName: 'part.3mf', isActive: true },
+    });
+  });
+});

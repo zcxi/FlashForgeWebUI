@@ -78,6 +78,7 @@ export interface StatusResult extends CommandResult {
     readonly currentJob?: string;
     readonly estimatedTime?: number;
     readonly remainingTime?: number;
+    readonly printDuration?: number;
     readonly currentLayer?: number;
     readonly totalLayers?: number;
   };

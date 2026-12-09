@@ -1,0 +1,41 @@
+diff --git a/dist/FiveMClient.js b/dist/FiveMClient.js
+index e19a240568254c1bfe7050184170356603084acd..57075bdcb7c765ef0fd275f9e8220e8e780ea815 100644
+--- a/dist/FiveMClient.js
++++ b/dist/FiveMClient.js
+@@ -108,7 +108,9 @@ class FiveMClient {
+         });
+         // FlashForgeClient is used internally for some "lower-level" stuff like sending direct g/m-code
+         // That isn't available over the new API
+-        const tcpOptions = (options === null || options === void 0 ? void 0 : options.tcpPort) !== undefined ? { port: options.tcpPort } : undefined;
++        // A known HTTP-only printer has no TCP command server.
++        const portOption = (options === null || options === void 0 ? void 0 : options.tcpPort) !== undefined ? { port: options.tcpPort } : undefined;
++        const tcpOptions = this.httpOnly ? { ...portOption, autoConnect: false } : portOption;
+         this.tcpClient = new FlashForgeClient_1.FlashForgeClient(ipAddress, tcpOptions);
+         this.control = new Control_1.Control(this);
+         this.jobControl = new JobControl_1.JobControl(this);
+diff --git a/dist/tcpapi/FlashForgeTcpClient.d.ts b/dist/tcpapi/FlashForgeTcpClient.d.ts
+index 1ad5fbd997fca653217b9fb66d814571cb664102..e1e2c93644bd68ada132f93b41b6c9ad265be9a0 100644
+--- a/dist/tcpapi/FlashForgeTcpClient.d.ts
++++ b/dist/tcpapi/FlashForgeTcpClient.d.ts
+@@ -5,6 +5,8 @@ import * as net from 'node:net';
+ export interface FlashForgeTcpClientOptions {
+     /** TCP command port override (defaults to 8899). */
+     port?: number;
++    /** Connect immediately unless set to false. */
++    autoConnect?: boolean;
+ }
+ export declare class FlashForgeTcpClient {
+     /** The underlying network socket for TCP communication. Null if not connected. */
+diff --git a/dist/tcpapi/FlashForgeTcpClient.js b/dist/tcpapi/FlashForgeTcpClient.js
+index fa0f12e58203f017486e7ba1b8c11b4951d29a8f..5027f48b17cb3a8020b1229d859e07d117c7dfde 100644
+--- a/dist/tcpapi/FlashForgeTcpClient.js
++++ b/dist/tcpapi/FlashForgeTcpClient.js
+@@ -64,6 +64,8 @@ class FlashForgeTcpClient {
+         this.socketBusy = false;
+         this.hostname = hostname;
+         this.port = (_a = options === null || options === void 0 ? void 0 : options.port) !== null && _a !== void 0 ? _a : 8899;
++        if ((options === null || options === void 0 ? void 0 : options.autoConnect) === false)
++            return;
+         try {
+             console.log('TcpPrinterClient creation');
+             this.connect();

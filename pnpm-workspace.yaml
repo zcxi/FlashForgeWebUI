@@ -1,0 +1,2 @@
+patchedDependencies:
+  '@ghosttypes/ff-api@2.0.3': patches/@ghosttypes__ff-api@2.0.3.patch

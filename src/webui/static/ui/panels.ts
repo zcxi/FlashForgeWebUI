@@ -10,6 +10,7 @@
 
 import type { DeductionSummary, PrinterStatus, SpoolmanStationTracking } from '../app.js';
 import { state } from '../core/AppState.js';
+import { renderJobCommandControls } from '../features/job-commands.js';
 import { isSpoolmanAvailableForCurrentContext } from '../features/layout-theme.js';
 import { $, hideElement, setTextContent, showElement } from '../shared/dom.js';
 import {
@@ -38,19 +39,26 @@ export function updateConnectionStatus(connected: boolean): void {
 }
 
 export function updatePrinterStatus(status: PrinterStatus | null): void {
-  if (!status) {
-    updatePrinterStateCard(null);
+  state.printerStatus = status;
+  updatePrinterStateCard(status);
+  if (!status || status.printerConnected === false) {
     setTextContent('bed-temp', '--°C / --°C');
     setTextContent('extruder-temp', '--°C / --°C');
     setTextContent('current-job', 'No data');
     setTextContent('progress-percentage', '0%');
+    const progressBar = $('progress-bar') as HTMLProgressElement | null;
+    if (progressBar) progressBar.value = 0;
+    setTextContent('layer-info', '-- / --');
+    setTextContent('elapsed-time', '--:--');
+    setTextContent('time-remaining', '--:--');
+    setTextContent('finishes-at', '--:--');
+    setTextContent('job-weight', '--');
+    setTextContent('job-length', '--');
     updateModelPreview(null);
     updateCreator5TemperatureCard(null);
+    updateButtonStates('Unknown');
     return;
   }
-
-  state.printerStatus = status;
-  updatePrinterStateCard(status);
 
   const bedTemp = Number.isNaN(status.bedTemperature) ? 0 : Math.round(status.bedTemperature);
   const bedTarget = Number.isNaN(status.bedTargetTemperature)
@@ -97,9 +105,14 @@ export function updatePrinterStatus(status: PrinterStatus | null): void {
       setTextContent('elapsed-time', '--:--');
     }
 
-    // The library sets completionTime to null while the print is not
-    // advancing, so the display falls back to '--:--' automatically.
-    setTextContent('time-remaining', formatCompletionTime(status.completionTime ?? null));
+    const remaining = status.timeRemaining;
+    setTextContent(
+      'time-remaining',
+      typeof remaining === 'number' && Number.isFinite(remaining) && remaining >= 0
+        ? formatElapsedSeconds(remaining * 60)
+        : '--:--'
+    );
+    setTextContent('finishes-at', formatCompletionTime(status.completionTime ?? null));
 
     if (status.estimatedWeight !== undefined && !Number.isNaN(status.estimatedWeight)) {
       setTextContent('job-weight', `${Math.round(status.estimatedWeight)}g`);
@@ -124,6 +137,7 @@ export function updatePrinterStatus(status: PrinterStatus | null): void {
     setTextContent('layer-info', '-- / --');
     setTextContent('elapsed-time', '--:--');
     setTextContent('time-remaining', '--:--');
+    setTextContent('finishes-at', '--:--');
     setTextContent('job-weight', '--');
     setTextContent('job-length', '--');
     updateModelPreview(null);
@@ -144,14 +158,11 @@ function formatTempPair(current: number, target: number): string {
 
 /** Whether heater Set/Off controls should be disabled for the given printer state. */
 function isHeaterControlDisabled(printerState: string): boolean {
-  const isPrintingActive =
-    printerState === 'Printing' ||
-    printerState === 'Paused' ||
-    printerState === 'Calibrating' ||
-    printerState === 'Heating' ||
-    printerState === 'Pausing';
-  const isBusy = printerState === 'Busy' || printerState === 'Error';
-  return isPrintingActive || isBusy;
+  return !isReadyForJob(printerState);
+}
+
+function isReadyForJob(printerState: string): boolean {
+  return printerState === 'Ready' || printerState === 'Completed' || printerState === 'Cancelled';
 }
 
 /**
@@ -438,7 +449,10 @@ function renderStationTracking(station: SpoolmanStationTracking): void {
       for (const tool of job.tools) {
         const estimate = tool.usedG !== null ? ` · ${tool.usedG.toFixed(1)} g` : '';
         jobView.appendChild(
-          createStatRow(`Tool ${tool.toolId + 1} (slot ${tool.slotId}):`, `Spool #${tool.spoolId}${estimate}`)
+          createStatRow(
+            `Tool ${tool.toolId + 1} (slot ${tool.slotId}):`,
+            `Spool #${tool.spoolId}${estimate}`
+          )
         );
       }
     }
@@ -474,10 +488,7 @@ function describeDeduction(deduction: DeductionSummary | null): string {
   const approximate = deduction.approximate ? ' (approximate)' : '';
   const charged = deduction.tools
     .filter((tool) => tool.status === 'deducted' && tool.amount !== null)
-    .map(
-      (tool) =>
-        `#${tool.spoolId} ${tool.amount}${tool.mode === 'weight' ? ' g' : ' mm'}`
-    )
+    .map((tool) => `#${tool.spoolId} ${tool.amount}${tool.mode === 'weight' ? ' g' : ' mm'}`)
     .join(', ');
   return (
     `${deduction.fileName} ${ending[deduction.terminal]} at ${Math.round(deduction.progress)}%${approximate}: ` +
@@ -488,31 +499,8 @@ function describeDeduction(deduction: DeductionSummary | null): string {
 }
 
 function updateButtonStates(printerState: string): void {
-  const isPrintingActive =
-    printerState === 'Printing' ||
-    printerState === 'Paused' ||
-    printerState === 'Calibrating' ||
-    printerState === 'Heating' ||
-    printerState === 'Pausing';
-
-  const isReadyForNewJob =
-    printerState === 'Ready' || printerState === 'Completed' || printerState === 'Cancelled';
-
-  const canControlJob =
-    printerState === 'Printing' ||
-    printerState === 'Paused' ||
-    printerState === 'Heating' ||
-    printerState === 'Calibrating';
-
-  const isBusy = printerState === 'Busy' || printerState === 'Error';
-
-  const pauseBtn = $('btn-pause') as HTMLButtonElement | null;
-  const resumeBtn = $('btn-resume') as HTMLButtonElement | null;
-  const cancelBtn = $('btn-cancel') as HTMLButtonElement | null;
-
-  if (pauseBtn) pauseBtn.disabled = printerState !== 'Printing';
-  if (resumeBtn) resumeBtn.disabled = printerState !== 'Paused';
-  if (cancelBtn) cancelBtn.disabled = !canControlJob;
+  const isReadyForNewJob = isReadyForJob(printerState);
+  renderJobCommandControls();
 
   const recentBtn = $('btn-start-recent') as HTMLButtonElement | null;
   const localBtn = $('btn-start-local') as HTMLButtonElement | null;
@@ -546,16 +534,16 @@ function updateButtonStates(printerState: string): void {
   // series) expose no TCP/G-code passthrough, so disable the button while printing
   // OR when the active printer explicitly reports G-code commands unavailable.
   const gcodeUnavailable = state.printerFeatures?.gcodeCommands?.available === false;
-  if (homeAxesBtn) homeAxesBtn.disabled = isPrintingActive || gcodeUnavailable;
+  if (homeAxesBtn) homeAxesBtn.disabled = !isReadyForNewJob || gcodeUnavailable;
   const clearStatusBtn = $('btn-clear-status') as HTMLButtonElement | null;
-  if (clearStatusBtn) clearStatusBtn.disabled = isPrintingActive;
+  if (clearStatusBtn) clearStatusBtn.disabled = !isReadyForNewJob && printerState !== 'Error';
 
   const bedSetBtn = $('btn-bed-set') as HTMLButtonElement | null;
   const bedOffBtn = $('btn-bed-off') as HTMLButtonElement | null;
   const extruderSetBtn = $('btn-extruder-set') as HTMLButtonElement | null;
   const extruderOffBtn = $('btn-extruder-off') as HTMLButtonElement | null;
 
-  const tempButtonsDisabled = isPrintingActive || isBusy;
+  const tempButtonsDisabled = isHeaterControlDisabled(printerState);
   if (bedSetBtn) bedSetBtn.disabled = tempButtonsDisabled;
   if (bedOffBtn) bedOffBtn.disabled = tempButtonsDisabled;
   if (extruderSetBtn) extruderSetBtn.disabled = tempButtonsDisabled;
@@ -563,11 +551,13 @@ function updateButtonStates(printerState: string): void {
 }
 
 function updatePrinterStateCard(status: PrinterStatus | null): void {
-  if (status?.printerState) {
-    setTextContent('printer-status', status.printerState);
-  } else {
-    setTextContent('printer-status', 'Unknown');
+  const firmwareState = status?.firmwareState;
+  let text = status?.printerState || 'Unknown';
+  if (status?.printerConnected === false) text = 'Printer disconnected';
+  else if (text === 'Unknown' && firmwareState && firmwareState.toLowerCase() !== 'unknown') {
+    text = `Unknown (${firmwareState})`;
   }
+  setTextContent('printer-status', text);
 
   if (status?.cumulativePrintTime !== undefined) {
     const formattedTime = formatLifetimePrintTime(status.cumulativePrintTime);

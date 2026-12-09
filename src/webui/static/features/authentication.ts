@@ -19,6 +19,7 @@ import {
 } from '../core/AppState.js';
 import { apiRequest, apiRequestWithMetadata, disconnectWebSocket } from '../core/Transport.js';
 import { $, hideElement, setTextContent, showElement } from '../shared/dom.js';
+import { teardownCameraStreamElements } from './camera.js';
 import { closeSettingsModal } from './layout-theme.js';
 
 export interface AuthEventHandlers {
@@ -131,6 +132,7 @@ export async function logout(): Promise<void> {
   sessionStorage.removeItem('webui-token');
 
   disconnectWebSocket();
+  teardownCameraStreamElements();
 
   setCurrentPrinterSerial(null);
   updateCurrentSettings({ ...DEFAULT_SETTINGS });

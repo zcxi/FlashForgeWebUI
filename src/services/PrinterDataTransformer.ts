@@ -33,27 +33,39 @@ import { secondsToMinutes } from '../utils/time.utils';
 /**
  * Maps printer states from backend to UI-friendly states
  */
-const PRINTER_STATE_MAP: Record<string, PrinterStatus['state']> = {
-  idle: 'Ready',
-  ready: 'Ready',
-  printing: 'Printing',
-  print: 'Printing',
-  paused: 'Paused',
-  pause: 'Paused',
-  pausing: 'Pausing',
-  finished: 'Completed',
-  complete: 'Completed',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
-  canceled: 'Cancelled',
-  error: 'Error',
-  unknown: 'Busy',
-  busy: 'Busy',
-  calibrating: 'Calibrating',
-  heating: 'Heating',
-  offline: 'Busy',
-  disconnected: 'Busy',
-};
+const PRINTER_STATE_MAP = new Map<string, PrinterStatus['state']>(
+  Object.entries({
+    idle: 'Ready',
+    ready: 'Ready',
+    printing: 'Printing',
+    print: 'Printing',
+    paused: 'Paused',
+    pause: 'Paused',
+    pausing: 'Pausing',
+    finished: 'Completed',
+    complete: 'Completed',
+    completed: 'Completed',
+    canceling: 'Canceling',
+    cancelling: 'Canceling',
+    cancel: 'Cancelled',
+    cancelled: 'Cancelled',
+    canceled: 'Cancelled',
+    error: 'Error',
+    busy: 'Busy',
+    calibrate_doing: 'Calibrating',
+    calibrating: 'Calibrating',
+    heating: 'Heating',
+    loading: 'Loading',
+    downloading: 'Downloading',
+    cloud_slicing: 'Cloud slicing',
+    sending: 'Sending',
+    unzipping: 'Unzipping',
+  })
+);
+
+export function mapPrinterState(rawState: string): PrinterStatus['state'] {
+  return PRINTER_STATE_MAP.get(rawState.toLowerCase().trim()) ?? 'Unknown';
+}
 
 /**
  * Service for transforming printer data from various backend formats
@@ -67,8 +79,8 @@ export class PrinterDataTransformer {
       return null;
     }
 
-    const rawState = safeExtractString(backendData, 'printerState', 'unknown').toLowerCase();
-    const state = this.mapPrinterState(rawState);
+    const firmwareState = safeExtractString(backendData, 'printerState', '').trim();
+    const state = mapPrinterState(firmwareState);
 
     const bedTemp = safeExtractNumber(backendData, 'bedTemperature', 0);
     const bedTarget = safeExtractNumber(backendData, 'bedTargetTemperature', 0);
@@ -106,6 +118,7 @@ export class PrinterDataTransformer {
 
     const finalStatus = {
       state,
+      firmwareState: firmwareState || undefined,
       temperatures: {
         bed: {
           current: bedTemp,
@@ -211,10 +224,13 @@ export class PrinterDataTransformer {
     printerState: PrinterStatus['state'],
     fileName: string
   ): CurrentJobInfo {
-    // Preserve job information during 'Completed' state for notifications
+    // Keep the job visible while a print command is taking effect.
+    const isActive =
+      ['Printing', 'Paused', 'Pausing', 'Heating', 'Calibrating', 'Canceling'].includes(
+        printerState
+      ) && hasValue(fileName);
     const shouldPreserveJob =
-      ['Printing', 'Paused', 'Completed'].includes(printerState) && hasValue(fileName);
-    const isActive = ['Printing', 'Paused'].includes(printerState) && hasValue(fileName);
+      isActive || (['Completed', 'Cancelled'].includes(printerState) && hasValue(fileName));
 
     if (!shouldPreserveJob) {
       return {
@@ -354,14 +370,6 @@ export class PrinterDataTransformer {
   }
 
   /**
-   * Map raw printer state to normalized state
-   */
-  private mapPrinterState(rawState: string): PrinterStatus['state'] {
-    const normalized = rawState.toLowerCase().trim();
-    return PRINTER_STATE_MAP[normalized] || 'Busy';
-  }
-
-  /**
    * Validate job progress data for type safety
    */
   private validateJobProgress(progressData: {
@@ -426,7 +434,7 @@ export class PrinterDataTransformer {
    */
   public createDefaultStatus(): PrinterStatus {
     return {
-      state: 'Busy',
+      state: 'Unknown',
       temperatures: {
         bed: { current: 0, target: 0, isHeating: false },
         extruder: { current: 0, target: 0, isHeating: false },

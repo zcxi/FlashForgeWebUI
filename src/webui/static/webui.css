@@ -442,11 +442,26 @@ body {
   align-items: center;
   justify-content: center;
   position: relative;
+  min-height: 0;
+  isolation: isolate;
+}
+
+.camera-header {
+  justify-content: space-between;
+}
+
+.camera-header .control-btn {
+  flex: none;
+  padding: 6px 10px;
+  font-size: 13px;
 }
 
 .camera-panel-content video-rtc {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+  overflow: hidden;
   border-radius: 10px;
   background-color: var(--darker-bg);
 }
@@ -455,6 +470,8 @@ body {
   color: var(--text-color-muted);
   font-size: 18px;
   text-align: center;
+  position: relative;
+  z-index: 1;
 }
 
 .camera-fps-overlay {
@@ -591,6 +608,36 @@ body {
 }
 
 /* Controls Grid */
+.controls-content .control-btn {
+  min-width: 0;
+  padding-inline: 8px;
+}
+
+.job-actions,
+.utility-actions {
+  display: grid;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.job-actions {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.utility-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#job-command-status {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 14px;
+}
+
+.job-details-content {
+  gap: 6px;
+}
+
 .btn-row {
   display: flex;
   gap: 12px;
@@ -1500,11 +1547,7 @@ body {
 
 .webui-grid-mobile .mobile-panel-container {
   width: 100%;
-}
-
-/* Specific mobile panel heights */
-.webui-grid-mobile [data-component-id="camera"] {
-  min-height: 300px;
+  min-width: 0;
 }
 
 .webui-grid-mobile .panel {
@@ -1519,6 +1562,34 @@ body {
 
   .webui-grid-mobile {
     display: flex;
+  }
+
+  .webui-grid-mobile .camera-panel-content {
+    flex: none;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+  }
+
+  .webui-grid-mobile:has(.job-actions.has-active-job, #job-command-status:not([hidden])) {
+    padding-bottom: calc(112px + env(safe-area-inset-bottom));
+  }
+
+  .webui-grid-mobile .job-actions:is(.has-active-job, :has(#job-command-status:not([hidden]))) {
+    position: fixed;
+    z-index: 90;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    padding: 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background-color: var(--card-bg);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .webui-grid-mobile .job-actions .control-btn {
+    min-height: 44px;
+    font-size: 14px;
   }
 
   /* Hide edit mode toggle on mobile */
@@ -1541,13 +1612,19 @@ body {
     justify-content: space-between;
   }
 
-  .settings-button,
-  .logout-button {
-    width: auto;
+  .printer-select {
+    min-width: 0;
+    max-width: 100%;
   }
 
   .settings-button {
     display: none;
+  }
+
+  #settings-button {
+    display: inline-flex;
+    width: 44px;
+    height: 44px;
   }
 }
 

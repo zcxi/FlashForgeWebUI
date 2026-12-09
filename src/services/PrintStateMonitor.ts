@@ -259,7 +259,8 @@ export class PrintStateMonitor extends EventEmitter<PrintStateEventMap> {
       state === 'Heating' ||
       state === 'Calibrating' ||
       state === 'Paused' ||
-      state === 'Pausing'
+      state === 'Pausing' ||
+      state === 'Canceling'
     );
   }
 

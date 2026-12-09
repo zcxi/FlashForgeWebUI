@@ -18,6 +18,7 @@ import {
 import { apiRequest, sendCommand } from '../core/Transport.js';
 import { $, hideElement, showElement, showToast } from '../shared/dom.js';
 import { teardownCameraStreamElements } from './camera.js';
+import { renderJobCommandControls } from './job-commands.js';
 import { loadLayoutForCurrentPrinter, saveCurrentLayoutSnapshot } from './layout-theme.js';
 
 export interface ContextSwitchHandlers {
@@ -183,6 +184,7 @@ export async function switchPrinterContext(contextId: string): Promise<void> {
   }
 
   setCurrentContextId(contextId);
+  renderJobCommandControls();
   saveCurrentLayoutSnapshot();
 
   try {

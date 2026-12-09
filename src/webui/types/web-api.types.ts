@@ -88,6 +88,11 @@ export interface ToolTemperatureData {
  */
 export interface PrinterStatusData {
   readonly printerState: string;
+  readonly firmwareState?: string;
+  readonly contextId?: string;
+  readonly printerConnected?: boolean;
+  readonly observedAt?: number;
+  readonly statusAgeMs?: number;
   readonly bedTemperature: number;
   readonly bedTargetTemperature: number;
   readonly nozzleTemperature: number;

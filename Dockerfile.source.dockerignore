@@ -1,6 +1,9 @@
 *
 !package.json
 !pnpm-lock.yaml
+!pnpm-workspace.yaml
+!patches/
+!patches/**
 !tsconfig.json
 !scripts/
 !scripts/**
