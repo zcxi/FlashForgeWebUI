@@ -17,7 +17,7 @@
  */
 
 import { expect, test } from '@playwright/test';
-import { fetchApiToken, openWithRememberedToken, switchPrinterInUi } from './helpers/api';
+import { fetchApiToken, openWithRememberedToken, postJson, switchPrinterInUi } from './helpers/api';
 import { type StandaloneWebUI, startStandaloneWebUI } from './helpers/standalone-server';
 import { MATRIX_PRINTERS, MODEL_TARGETS } from './helpers/targets';
 
@@ -86,6 +86,15 @@ test.describe('WebUI Creator 5 capability gating', () => {
           homeAxesButton,
           'Home Axes must be available on printers with a G-code channel'
         ).toBeEnabled();
+
+        if (target.printer.model === 'adventurer-5m-pro') {
+          const filtration = await postJson<{ success: boolean }>(
+            webui,
+            token,
+            '/api/printer/filtration/external'
+          );
+          expect(filtration).toMatchObject({ status: 200, payload: { success: true } });
+        }
       }
     });
   }

@@ -49,7 +49,7 @@ let expiresAt = 0;
 const pending = new Map<string, PendingCommand>();
 const results = new Map<string, string>();
 
-function currentObservation(): JobObservation | null {
+export function getFreshJobObservation(): JobObservation | null {
   return state.isConnected &&
     observation &&
     observation.contextId === getCurrentContextId() &&
@@ -68,7 +68,7 @@ function canSend(command: JobCommand, sample: JobObservation | null): sample is 
 }
 
 export function renderJobCommandControls(): void {
-  const sample = currentObservation();
+  const sample = getFreshJobObservation();
   const contextId = getCurrentContextId();
   const current = contextId ? pending.get(contextId) : undefined;
   for (const command of Object.keys(COMMANDS) as JobCommand[]) {
@@ -153,7 +153,7 @@ function checkConfirmation(request: PendingCommand, sample: JobObservation): voi
 }
 
 export async function requestJobCommand(command: JobCommand): Promise<void> {
-  const before = currentObservation();
+  const before = getFreshJobObservation();
   if (!canSend(command, before)) {
     renderJobCommandControls();
     return;
@@ -166,7 +166,7 @@ export async function requestJobCommand(command: JobCommand): Promise<void> {
   )
     return;
 
-  const latest = currentObservation();
+  const latest = getFreshJobObservation();
   if (
     !canSend(command, latest) ||
     latest.contextId !== before.contextId ||
@@ -205,7 +205,7 @@ export async function requestJobCommand(command: JobCommand): Promise<void> {
     }
     if (typeof result.requestedAt === 'number') {
       request.requestedAt = result.requestedAt;
-      const sample = currentObservation();
+      const sample = getFreshJobObservation();
       if (sample) checkConfirmation(request, sample);
     }
   } catch (error) {

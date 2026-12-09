@@ -323,7 +323,7 @@ test.describe('Spoolman per-job tracking (Creator 5)', () => {
       {}
     );
     expect(pausePayload.error).toBeUndefined();
-    await expect.poll(async () => emulatorStatus(printer), { timeout: 20_000 }).toBe('paused');
+    await expect.poll(async () => emulatorStatus(printer), { timeout: 20_000 }).toBe('pause');
 
     const { payload: resumePayload } = await postJson<{ error?: string }>(
       webui,

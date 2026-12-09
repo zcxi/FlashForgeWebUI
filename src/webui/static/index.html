@@ -21,6 +21,24 @@
     <p id="printguard-evidence-status" role="status"></p>
     <img id="printguard-evidence-image" alt="Printer camera frame that triggered the automatic stop" hidden>
   </dialog>
+  <dialog id="print-adjustments-dialog" aria-labelledby="print-adjustments-title">
+    <header>
+      <h2 id="print-adjustments-title">Adjust Print</h2>
+      <form method="dialog"><button type="submit" class="btn btn-secondary">Close</button></form>
+    </header>
+    <form id="print-speed-form">
+      <label for="print-speed-input">Print speed (%) <span id="print-speed-actual"></span></label>
+      <input id="print-speed-input" type="number" required step="1">
+      <button type="submit" class="control-btn" id="apply-print-speed">Apply speed</button>
+    </form>
+    <form id="z-offset-form">
+      <label for="z-offset-input">Z offset (mm) <span id="z-offset-actual"></span></label>
+      <input id="z-offset-input" type="number" required step="0.01">
+      <button type="submit" class="control-btn" id="apply-z-offset">Apply offset</button>
+      <button type="button" class="control-btn" id="reset-z-offset">Reset offset</button>
+    </form>
+    <p id="print-adjustments-status" role="status"></p>
+  </dialog>
   <div class="app-container">
     <!-- Login Screen (initially visible) -->
     <div id="login-screen" class="login-screen">
@@ -138,6 +156,10 @@
             <button id="close-settings" class="close-btn" aria-label="Close settings" type="button">&times;</button>
           </div>
           <div class="modal-body">
+            <section class="settings-section" id="creator5-http-limits" hidden>
+              <h3>Creator 5 HTTP controls</h3>
+              <p class="help-text">Use the printer’s screen to home or jog the axes and to load or unload filament. The HTTP API has no raw G-code or filtration control.</p>
+            </section>
             <section class="settings-section">
               <h3>Panel Visibility</h3>
               <label><input type="checkbox" id="toggle-camera" data-component-id="camera" checked> Camera View</label>

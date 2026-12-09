@@ -153,7 +153,10 @@ export interface CumulativeStats {
  */
 export interface PrinterStatus {
   state: PrinterState;
+  speedPercent?: number;
+  zOffsetMm?: number;
   firmwareState?: string;
+  doorStatus?: 'open' | 'closed' | 'unknown';
   temperatures: PrinterTemperatures;
   /**
    * Per-tool nozzle temperatures for multi-tool printers (Creator 5 series, one

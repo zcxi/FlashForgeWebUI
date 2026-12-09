@@ -15,6 +15,7 @@ import {
 } from '@jest/globals';
 import express, { type Express } from 'express';
 import * as fs from 'fs';
+import { tmpdir } from 'node:os';
 import * as path from 'path';
 import request from 'supertest';
 import type { ConfigManager } from '../../managers/ConfigManager';
@@ -32,13 +33,10 @@ describe('WebUIManager Integration Tests', () => {
   let mockEnvironmentService: jest.Mocked<EnvironmentService>;
   let mockConfigManager: jest.Mocked<ConfigManager>;
 
-  // Mock static file path
-  const mockStaticPath = path.join(__dirname, '../static/mock-webui');
+  let mockStaticPath: string;
 
   beforeAll(() => {
-    if (!fs.existsSync(mockStaticPath)) {
-      fs.mkdirSync(mockStaticPath, { recursive: true });
-    }
+    mockStaticPath = fs.mkdtempSync(path.join(tmpdir(), 'mock-webui-'));
 
     const mockIndexHtml = '<!DOCTYPE html><html><body>Mock WebUI</body></html>';
     fs.writeFileSync(path.join(mockStaticPath, 'index.html'), mockIndexHtml);
@@ -51,7 +49,7 @@ describe('WebUIManager Integration Tests', () => {
   });
 
   afterAll(() => {
-    if (fs.existsSync(mockStaticPath)) {
+    if (mockStaticPath) {
       fs.rmSync(mockStaticPath, { recursive: true, force: true });
     }
   });

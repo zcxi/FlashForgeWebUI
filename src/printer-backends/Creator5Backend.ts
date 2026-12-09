@@ -13,14 +13,18 @@
  *   flags and then maps per-tool materials at print-start via `POST /printGcode`.
  * - **Per-tool temperatures**: a 4-nozzle tool changer, plus a heated chamber on the
  *   Creator 5 Pro only (the plain Creator 5 has no chamber heater).
- * - **Camera** on both Creator 5 and Creator 5 Pro; **filtration / door sensor** on
- *   the Pro only (though its filtration controls are not exposed — only a TVOC read).
+ * - **Camera** on both models and **door/lid status** on the Creator 5 Pro.
  *
  * Key exports:
  * - Creator5Backend class: Backend for Creator 5 / Creator 5 Pro printers
  */
 
-import { type Creator5MaterialMapping, FiveMClient, type FFMachineInfo } from '@ghosttypes/ff-api';
+import {
+  type Creator5MaterialMapping,
+  type FFMachineInfo,
+  type FFPrinterDetail,
+  FiveMClient,
+} from '@ghosttypes/ff-api';
 import * as path from 'path';
 import type {
   JobOperationParams,
@@ -55,11 +59,20 @@ export class Creator5Backend extends AD5XBackend {
   }
 
   /**
-   * Creator 5 base features: the AD5X material-station set, but HTTP-only — no raw
-   * G-code passthrough and no legacy status path. The Creator 5 Pro ships with
-   * filtration hardware, but its filtration controls are not exposed (only a
-   * read-only TVOC value), so filtration stays non-controllable here.
+   * The Creator 5 Pro manages filtration itself. Product fan flags describe
+   * hardware and cannot enable filtration control on the Creator 5 series.
    */
+  protected getBaseFeatures(): PrinterFeatureSet {
+    return {
+      ...super.getBaseFeatures(),
+      filtration: {
+        available: false,
+        controllable: false,
+        reason: 'Filtration control is not available through the Creator 5 HTTP API',
+      },
+    };
+  }
+
   protected getChildBaseFeatures(): PrinterFeatureSet {
     const features = super.getChildBaseFeatures();
 
@@ -73,11 +86,6 @@ export class Creator5Backend extends AD5XBackend {
         // Creator 5 has a built-in LED; no legacy TCP path.
         builtin: true,
         usesLegacyAPI: false,
-      },
-      filtration: {
-        available: false,
-        controllable: false,
-        reason: 'Filtration control is not available on the Creator 5 series',
       },
       // The Creator 5 series is HTTP-only and exposes NO raw G-code / M-code
       // passthrough: the firmware's only command surface is the HTTP /control set.
@@ -98,16 +106,41 @@ export class Creator5Backend extends AD5XBackend {
     };
   }
 
+  protected async readStatusObservation(): Promise<{
+    status: string | null;
+    rawDetail?: FFPrinterDetail;
+  }> {
+    const response = await this.fiveMClient.info.getDetailResponse();
+    const detail = response?.code === 0 ? response.detail : undefined;
+    const status = typeof detail?.status === 'string' ? detail.status : null;
+    return { status, rawDetail: detail };
+  }
+
   /**
-   * Surface Creator 5-specific status fields (per-tool temps, chamber, air quality,
-   * door capability) on top of the AD5X status.
+   * Surface Creator 5-specific status fields on top of the AD5X status.
    */
-  protected getAdditionalStatusFields(machineInfo: unknown): Record<string, unknown> {
+  protected getAdditionalStatusFields(
+    machineInfo: unknown,
+    rawDetail?: FFPrinterDetail
+  ): Record<string, unknown> {
     const base = super.getAdditionalStatusFields(machineInfo);
     const info = machineInfo as Partial<FFMachineInfo> | null;
+    const isPro = this.isCreator5Pro();
+    // The client maps absent door readings to false. Use the raw observation
+    // so an omitted or unfamiliar value cannot report the enclosure as closed.
+    let doorStatus: 'open' | 'closed' | 'unknown' | undefined;
+    if (isPro) {
+      doorStatus = 'unknown';
+      if (rawDetail?.doorStatus === 'open') doorStatus = 'open';
+      if (rawDetail?.doorStatus === 'close') doorStatus = 'closed';
+    }
 
     return {
       ...base,
+      speedPercent:
+        typeof rawDetail?.printSpeedAdjust === 'number' ? rawDetail.printSpeedAdjust : undefined,
+      zOffsetMm:
+        typeof rawDetail?.zAxisCompensation === 'number' ? rawDetail.zAxisCompensation : undefined,
       // Per-tool current/target temperatures (4 entries on the Creator 5 series).
       toolTemps: info?.ToolTemps ?? [],
       // Chamber temperature. Only the Creator 5 Pro has a chamber heater and sensor.
@@ -116,11 +149,12 @@ export class Creator5Backend extends AD5XBackend {
       // Air-quality reading (Creator 5 Pro).
       tvoc: info?.Tvoc ?? 0,
       // Capability flags for the renderer to gate UI.
-      isCreator5Pro: this.isCreator5Pro(),
+      isCreator5Pro: isPro,
       // The plain Creator 5 has no chamber heater: it accepts the chamber command and
       // does nothing, so chamber control is shown on the Creator 5 Pro only.
-      hasChamberControl: this.isCreator5Pro(),
-      hasDoorSensor: info?.HasDoorSensor ?? this.isCreator5Pro(),
+      hasChamberControl: isPro,
+      hasDoorSensor: isPro,
+      doorStatus,
     };
   }
 

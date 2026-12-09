@@ -119,7 +119,9 @@ const COMPONENT_TEMPLATES: Record<string, WebUIComponentTemplate> = {
     id: 'controls',
     html: `
       <div class="panel" id="control-grid">
-        <div class="panel-header">Controls</div>
+        <div class="panel-header">Controls
+          <button type="button" class="control-btn" id="btn-adjust-print" hidden disabled aria-haspopup="dialog" aria-controls="print-adjustments-dialog">Adjust Print</button>
+        </div>
         <div class="panel-content controls-content">
           <div id="job-actions" class="job-actions" role="group" aria-label="Current print">
             <button id="btn-pause" class="control-btn" disabled>Pause</button>
@@ -161,6 +163,10 @@ const COMPONENT_TEMPLATES: Record<string, WebUIComponentTemplate> = {
           <div class="state-row">
             <span>Status:</span>
             <span id="printer-status">Unknown</span>
+          </div>
+          <div id="printer-door-row" class="state-row" hidden>
+            <span>Door and lid</span>
+            <span id="printer-door-status" aria-live="polite">Unknown</span>
           </div>
           <div class="state-row">
             <span>Lifetime Print Time:</span>

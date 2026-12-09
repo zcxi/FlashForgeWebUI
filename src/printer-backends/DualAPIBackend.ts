@@ -20,7 +20,7 @@
  * and AD5XBackend, reducing code duplication while maintaining model-specific feature differentiation.
  */
 
-import { FiveMClient, FlashForgeClient, type Product } from '@ghosttypes/ff-api';
+import { type FFPrinterDetail, FiveMClient, FlashForgeClient, type Product } from '@ghosttypes/ff-api';
 import type {
   BackendInitOptions,
   BasicJobInfo,
@@ -316,7 +316,7 @@ export abstract class DualAPIBackend extends BasePrinterBackend {
    */
   public async getPrinterStatus(): Promise<StatusResult> {
     try {
-      const status = await this.fiveMClient.info.getStatus();
+      const { status, rawDetail } = await this.readStatusObservation();
 
       if (!status) {
         throw new Error('Failed to get printer status');
@@ -401,7 +401,7 @@ export abstract class DualAPIBackend extends BasePrinterBackend {
         coolingFanSpeed: machineInfo?.CoolingFanSpeed || 0,
         chamberFanSpeed: machineInfo?.ChamberFanSpeed || 0,
         tvoc: machineInfo?.Tvoc || 0,
-        ...this.getAdditionalStatusFields(machineInfo),
+        ...this.getAdditionalStatusFields(machineInfo, rawDetail),
       };
 
       return {
@@ -413,6 +413,13 @@ export abstract class DualAPIBackend extends BasePrinterBackend {
       // Fallback to legacy API if new API fails
       return this.getPrinterStatusLegacy(error);
     }
+  }
+
+  protected async readStatusObservation(): Promise<{
+    status: string | null;
+    rawDetail?: FFPrinterDetail;
+  }> {
+    return { status: await this.fiveMClient.info.getStatus() };
   }
 
   /**
@@ -956,7 +963,10 @@ export abstract class DualAPIBackend extends BasePrinterBackend {
    * Get additional status fields for backend-specific data
    * Override in subclasses to add model-specific fields
    */
-  protected getAdditionalStatusFields(_machineInfo: unknown): Record<string, unknown> {
+  protected getAdditionalStatusFields(
+    _machineInfo: unknown,
+    _rawDetail?: FFPrinterDetail
+  ): Record<string, unknown> {
     // Default implementation returns empty object
     // 5M Pro backend will override to add filtration fan fields
     return {};

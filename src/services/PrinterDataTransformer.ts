@@ -81,6 +81,7 @@ export class PrinterDataTransformer {
 
     const firmwareState = safeExtractString(backendData, 'printerState', '').trim();
     const state = mapPrinterState(firmwareState);
+    const doorStatus = safeExtractString(backendData, 'doorStatus', '');
 
     const bedTemp = safeExtractNumber(backendData, 'bedTemperature', 0);
     const bedTarget = safeExtractNumber(backendData, 'bedTargetTemperature', 0);
@@ -115,10 +116,17 @@ export class PrinterDataTransformer {
 
     const cumulativePrintTime = safeExtractNumber(backendData, 'cumulativePrintTime', 0);
     const cumulativeFilament = safeExtractNumber(backendData, 'cumulativeFilament', 0);
+    const { speedPercent, zOffsetMm } = backendData;
 
-    const finalStatus = {
+    const finalStatus: PrinterStatus = {
       state,
+      speedPercent: typeof speedPercent === 'number' && Number.isFinite(speedPercent) ? speedPercent : undefined,
+      zOffsetMm: typeof zOffsetMm === 'number' && Number.isFinite(zOffsetMm) ? zOffsetMm : undefined,
       firmwareState: firmwareState || undefined,
+      doorStatus:
+        doorStatus === 'open' || doorStatus === 'closed' || doorStatus === 'unknown'
+          ? doorStatus
+          : undefined,
       temperatures: {
         bed: {
           current: bedTemp,

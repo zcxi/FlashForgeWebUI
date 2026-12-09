@@ -356,6 +356,9 @@ export function applySettings(settings: WebUISettings): void {
 }
 
 export function refreshSettingsUI(settings: WebUISettings): void {
+  const printerLimits = $('creator5-http-limits');
+  if (printerLimits) printerLimits.hidden = state.printerFeatures?.hasMultiTool !== true;
+
   const checkboxes = document.querySelectorAll<HTMLInputElement>(
     '#settings-modal input[type="checkbox"][data-component-id]'
   );

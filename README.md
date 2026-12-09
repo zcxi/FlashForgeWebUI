@@ -316,11 +316,12 @@ pnpm run type-check
 # Lint/format
 pnpm run check
 
-# Browser E2E suite against emulated printers (no real printer needed)
-FF_EMULATOR_ROOT=/path/to/flashforge-emulator-v2 pnpm run test:e2e
+# Isolated Jest and Chromium tests on simulated printers
+pnpm run build
+FF_EMULATOR_ROOT=/path/to/flashforge-emulator-v2 bash scripts/test-offline-printer.sh
 ```
 
-Unit tests live alongside the source under `src/` (`*.test.ts`) and run through Jest. The browser E2E suite under `tests/e2e/` builds the app and drives it with Playwright against [flashforge-emulator-v2](https://gitlab.com/GhostTypes/flashforge-emulator-v2). Run both before you open a merge request.
+Unit tests live alongside the source under `src/` (`*.test.ts`). For the isolated suite, install the WebUI and [FlashForge emulator](https://gitlab.com/GhostTypes/flashforge-emulator-v2) dependencies first. The runner uses Docker with only loopback networking and runs Jest and Chromium with simulated printers. Pass a Playwright spec name after the script to select a browser test. CI runs both suites and builds the source Docker image.
 
 <div align="center">
   <h2>Building from Source</h2>
