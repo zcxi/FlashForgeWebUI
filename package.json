@@ -1,7 +1,15 @@
 {
   "name": "flashforge-webui",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Standalone WebUI for FlashForge 3D Printers",
+  "homepage": "https://gitlab.com/parallel-7/FlashForgeWebUI",
+  "repository": {
+    "type": "git",
+    "url": "https://gitlab.com/parallel-7/FlashForgeWebUI.git"
+  },
+  "bugs": {
+    "url": "https://gitlab.com/parallel-7/FlashForgeWebUI/-/issues"
+  },
   "main": "dist/index.js",
   "bin": "dist/index.js",
   "type": "commonjs",

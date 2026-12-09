@@ -7,13 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-11-21
+
+### 📦 FlashForgeWebUI has moved to GitLab
+
+FlashForgeWebUI is now at **https://gitlab.com/parallel-7/FlashForgeWebUI**.
+
+- **Download new versions from [GitLab Releases](https://gitlab.com/parallel-7/FlashForgeWebUI/-/releases).** The GitHub repository does not get updates.
+- **Report issues and read the wiki on GitLab:** [Issues](https://gitlab.com/parallel-7/FlashForgeWebUI/-/issues) · [Wiki](https://gitlab.com/parallel-7/FlashForgeWebUI/-/wikis/home).
+- **The About window** links to GitLab.
+- **Docker users: change the image name.** New images are on the GitLab container registry. The old `ghcr.io` image stays available, but it stays at 1.2.0.
+  - Old: `ghcr.io/parallel-7/flashforge-webui:latest`
+  - New: `registry.gitlab.com/parallel-7/flashforgewebui:latest`
+  - **Docker Compose:** change the `image:` line in your `compose.yaml`, then run `docker compose pull && docker compose up -d`. Your settings and printers stay in the `flashforge-data` volume.
+  - **`docker run`:** stop and remove the old container, then start the new image with the same `-v flashforge-data:/data` volume. The README has the full command.
+  - **Watchtower** or other auto-update tools follow the image name, so they do not move to GitLab without this change.
+
 ### Added
 
-- **Docker image.** Each release now publishes a container image to `ghcr.io/parallel-7/flashforge-webui` for x64, ARM64, and ARMv7. The image contains the same binary as the release files. The `latest` tag follows stable releases and the `alpha` tag follows pre-releases. The repository has a `compose.yaml` example. Use host networking so that printer discovery operates. The image runs as a user that is not root, and it keeps all data in the `/data` volume. Thanks to @jasonmeisel for the proposal and the first version (#25).
+- **Docker image.** Each release publishes a container image to `registry.gitlab.com/parallel-7/flashforgewebui` for x64, ARM64, and ARMv7. The image contains the same binary as the release files. The `latest` tag follows stable releases. The repository has a `compose.yaml` example. Use host networking so that printer discovery operates. The image runs as a user that is not root, and it keeps all data in the `/data` volume. Thanks to @jasonmeisel for the proposal and the first version (#25).
 
 ### Changed
 
 - **README.** A new button at the top links to the wiki. The Usage and Troubleshooting sections link to the wiki, which shows how to pair a printer.
+
+### Fixed
+
+- **Creator 5 chamber control.** The dashboard showed chamber heating controls for the plain Creator 5. This printer has no chamber heater. It accepts the chamber command and does nothing. The controls now show only for the Creator 5 Pro.
+- **Saved printer ports at startup.** With `--last-used` or `--all-saved-printers`, the WebUI did not use the saved ports of a printer. If discovery could not find the printer (for example, on a different subnet), the connection used the default ports. The WebUI now uses the saved ports.
 
 ## [1.2.0] - 2026-10-17
 
@@ -398,17 +419,18 @@ This is the first stable release after 1.1.0. It contains all changes from 1.2.0
 - Optional password authentication
 - Configuration persistence in `data/config.json`
 
-[Unreleased]: https://github.com/Parallel-7/FlashForgeWebUI/compare/v1.2.0...HEAD
-[1.2.0]: https://github.com/Parallel-7/FlashForgeWebUI/compare/v1.1.0...v1.2.0
-[1.2.0-alpha.8]: https://github.com/Parallel-7/FlashForgeWebUI/compare/v1.2.0-alpha.7...v1.2.0-alpha.8
-[1.2.0-alpha.7]: https://github.com/Parallel-7/FlashForgeWebUI/compare/v1.2.0-alpha.6...v1.2.0-alpha.7
-[1.2.0-alpha.6]: https://github.com/Parallel-7/FlashForgeWebUI/compare/v1.2.0-alpha.5...v1.2.0-alpha.6
-[1.2.0-alpha.5]: https://github.com/Parallel-7/FlashForgeWebUI/compare/v1.2.0-alpha.2...v1.2.0-alpha.5
-[1.2.0-alpha.4]: https://github.com/Parallel-7/FlashForgeWebUI/compare/v1.2.0-alpha.3...v1.2.0-alpha.4
-[1.2.0-alpha.3]: https://github.com/Parallel-7/FlashForgeWebUI/compare/v1.2.0-alpha.2...v1.2.0-alpha.3
-[1.2.0-alpha.2]: https://github.com/Parallel-7/FlashForgeWebUI/compare/v1.2.0-alpha.1...v1.2.0-alpha.2
-[1.2.0-alpha.1]: https://github.com/Parallel-7/FlashForgeWebUI/compare/v1.1.0...v1.2.0-alpha.1
-[1.1.0]: https://github.com/Parallel-7/FlashForgeWebUI/compare/v1.0.2...v1.1.0
-[1.0.2]: https://github.com/Parallel-7/FlashForgeWebUI/compare/v1.0.1...v1.0.2
-[1.0.1]: https://github.com/Parallel-7/FlashForgeWebUI/compare/v1.0.0...v1.0.1
-[1.0.0]: https://github.com/Parallel-7/FlashForgeWebUI/releases/tag/v1.0.0
+[Unreleased]: https://gitlab.com/parallel-7/FlashForgeWebUI/-/compare/v1.2.1...HEAD
+[1.2.1]: https://gitlab.com/parallel-7/FlashForgeWebUI/-/compare/v1.2.0...v1.2.1
+[1.2.0]: https://gitlab.com/parallel-7/FlashForgeWebUI/-/compare/v1.1.0...v1.2.0
+[1.2.0-alpha.8]: https://gitlab.com/parallel-7/FlashForgeWebUI/-/compare/v1.2.0-alpha.7...v1.2.0-alpha.8
+[1.2.0-alpha.7]: https://gitlab.com/parallel-7/FlashForgeWebUI/-/compare/v1.2.0-alpha.6...v1.2.0-alpha.7
+[1.2.0-alpha.6]: https://gitlab.com/parallel-7/FlashForgeWebUI/-/compare/v1.2.0-alpha.5...v1.2.0-alpha.6
+[1.2.0-alpha.5]: https://gitlab.com/parallel-7/FlashForgeWebUI/-/compare/v1.2.0-alpha.2...v1.2.0-alpha.5
+[1.2.0-alpha.4]: https://gitlab.com/parallel-7/FlashForgeWebUI/-/compare/v1.2.0-alpha.3...v1.2.0-alpha.4
+[1.2.0-alpha.3]: https://gitlab.com/parallel-7/FlashForgeWebUI/-/compare/v1.2.0-alpha.2...v1.2.0-alpha.3
+[1.2.0-alpha.2]: https://gitlab.com/parallel-7/FlashForgeWebUI/-/compare/v1.2.0-alpha.1...v1.2.0-alpha.2
+[1.2.0-alpha.1]: https://gitlab.com/parallel-7/FlashForgeWebUI/-/compare/v1.1.0...v1.2.0-alpha.1
+[1.1.0]: https://gitlab.com/parallel-7/FlashForgeWebUI/-/compare/v1.0.2...v1.1.0
+[1.0.2]: https://gitlab.com/parallel-7/FlashForgeWebUI/-/compare/v1.0.1...v1.0.2
+[1.0.1]: https://gitlab.com/parallel-7/FlashForgeWebUI/-/compare/v1.0.0...v1.0.1
+[1.0.0]: https://gitlab.com/parallel-7/FlashForgeWebUI/-/releases/v1.0.0

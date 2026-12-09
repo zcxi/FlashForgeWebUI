@@ -35,7 +35,10 @@ interface TemperatureDialogElement extends HTMLElement {
   temperatureTarget?: TemperatureTarget;
 }
 
-/** Firmware chamber temperature ceiling (matches the desktop Creator 5 card). */
+/**
+ * Chamber temperature limit (matches the desktop Creator 5 card). The printer applies no
+ * limit itself, so this cap keeps chamber targets in a safe range.
+ */
 const CHAMBER_MAX_TEMP = 80;
 
 export interface DialogHandlers {

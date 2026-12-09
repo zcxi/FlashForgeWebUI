@@ -113,6 +113,9 @@ async function connectLastUsed(): Promise<string[]> {
     ClientType: lastUsedPrinter.ClientType as PrinterClientType,
     printerModel: lastUsedPrinter.printerModel,
     modelType: lastUsedPrinter.modelType,
+    // Saved ports matter when discovery cannot refresh them (no broadcast, other subnet).
+    commandPort: lastUsedPrinter.commandPort,
+    httpPort: lastUsedPrinter.httpPort,
     customCameraEnabled: lastUsedPrinter.customCameraEnabled,
     customCameraUrl: lastUsedPrinter.customCameraUrl,
     customLedsEnabled: lastUsedPrinter.customLedsEnabled,
@@ -146,6 +149,9 @@ async function connectAllSaved(): Promise<string[]> {
       ClientType: saved.ClientType as PrinterClientType,
       printerModel: saved.printerModel,
       modelType: saved.modelType,
+      // Saved ports matter when discovery cannot refresh them (no broadcast, other subnet).
+      commandPort: saved.commandPort,
+      httpPort: saved.httpPort,
       customCameraEnabled: saved.customCameraEnabled,
       customCameraUrl: saved.customCameraUrl,
       customLedsEnabled: saved.customLedsEnabled,

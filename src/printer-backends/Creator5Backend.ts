@@ -11,7 +11,8 @@
  * - **Two-step material workflow**: unlike the AD5X (which maps materials at upload
  *   time), the Creator 5 uploads the file with `useMatlStation` / `gcodeToolCnt`
  *   flags and then maps per-tool materials at print-start via `POST /printGcode`.
- * - **Per-tool temperatures**: a 4-nozzle tool changer plus a heated chamber.
+ * - **Per-tool temperatures**: a 4-nozzle tool changer, plus a heated chamber on the
+ *   Creator 5 Pro only (the plain Creator 5 has no chamber heater).
  * - **Camera** on both Creator 5 and Creator 5 Pro; **filtration / door sensor** on
  *   the Pro only (though its filtration controls are not exposed — only a TVOC read).
  *
@@ -109,14 +110,16 @@ export class Creator5Backend extends AD5XBackend {
       ...base,
       // Per-tool current/target temperatures (4 entries on the Creator 5 series).
       toolTemps: info?.ToolTemps ?? [],
-      // Chamber temperature (both Creator 5 and 5 Pro have a heated chamber).
+      // Chamber temperature. Only the Creator 5 Pro has a chamber heater and sensor.
       chamberTemp: info?.Chamber?.current ?? 0,
       chamberTargetTemp: info?.Chamber?.set ?? 0,
       // Air-quality reading (Creator 5 Pro).
       tvoc: info?.Tvoc ?? 0,
       // Capability flags for the renderer to gate UI.
       isCreator5Pro: this.isCreator5Pro(),
-      hasChamberControl: true, // Creator 5 / 5 Pro always have a heated chamber
+      // The plain Creator 5 has no chamber heater: it accepts the chamber command and
+      // does nothing, so chamber control is shown on the Creator 5 Pro only.
+      hasChamberControl: this.isCreator5Pro(),
       hasDoorSensor: info?.HasDoorSensor ?? this.isCreator5Pro(),
     };
   }

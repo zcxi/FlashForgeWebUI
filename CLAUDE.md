@@ -8,6 +8,14 @@ FlashForgeWebUI is a standalone web-based interface for controlling and monitori
 
 **Current Status**: Production-ready. Core functionality tested and working including multi-printer support, Spoolman integration, Discord webhook notifications, go2rtc-based camera streaming, and cross-platform binary distribution.
 
+## Release State
+
+- **Moved to GitLab (2026-11).** The GitHub account was restricted, so the project lives at https://gitlab.com/parallel-7/FlashForgeWebUI. The GitHub repo (Parallel-7/FlashForgeWebUI) is frozen with a "moved" notice; GitHub Actions no longer run, and GitLab CI is not set up. The old Docker image `ghcr.io/parallel-7/flashforge-webui` is frozen at 1.2.0 — never delete it, users still pull it.
+- **Latest stable: [1.2.1](https://gitlab.com/parallel-7/FlashForgeWebUI/-/releases/v1.2.1)** (2026-11-21) — the GitLab move release: About links, README, and Docker image moved to GitLab, plus the Creator 5 chamber fix and the saved-ports fix. Previous stable: 1.2.0 (2026-10-17, released alongside FlashForgeUI-Electron 1.0.5).
+- **`alpha` is at `1.2.2-alpha.1`** (version bumped, not yet released).
+- **Pending dependency bumps:** `@ghosttypes/ff-api` 2.1.0 and `@parallel-7/slicer-meta` 1.5.3 are published on npm (the 1.0.5 / 1.2.0 releases ship ff-api 2.0.3 and slicer-meta 1.5.0). Review their changelogs and bump on `alpha`.
+- **Release flow:** built by hand — see CONTRIBUTING.md → "For maintainers: cutting releases". Binaries are built with pkg in WSL (macOS ones signed ad-hoc with `rcodesign`), uploaded to the GitLab generic package `releases/vX.Y.Z`, and linked from a GitLab release whose notes are the matching `## [X.Y.Z] - date` CHANGELOG section (ASD-STE100 style). The Docker image is built locally with `docker buildx` and pushed to `registry.gitlab.com/parallel-7/flashforgewebui`.
+
 ## Build & Development Commands
 
 ### Development
@@ -222,8 +230,8 @@ Default config values live in `src/types/config.ts` and are loaded through `Conf
 - Production builds use `@yao-pkg/pkg` to create standalone executables
 - Packaged assets include `dist/webui/**/*` and `resources/bin/**/*`
 
-**Docker Image** (`Dockerfile`, `compose.yaml`, `.github/workflows/docker-image.yml`):
-- Wraps the Linux release binaries (x64/arm64/armv7); it never compiles. `release.yml` calls `docker-image.yml` after the release is created, which downloads the assets, checks them against GitHub's recorded SHA-256 digests, and pushes `ghcr.io/parallel-7/flashforge-webui` (stable: `X.Y.Z`, `X.Y`, `latest`; pre-release: full version + `alpha`). It can also be dispatched by hand to (re)publish an existing release.
+**Docker Image** (`Dockerfile`, `compose.yaml`):
+- Wraps the Linux release binaries (x64/arm64/armv7); it never compiles. Since 1.2.1 it is built locally with `docker buildx` from the release binaries and pushed to `registry.gitlab.com/parallel-7/flashforgewebui` (stable: `X.Y.Z`, `X.Y`, `latest`). Until 1.2.0 it was published by `.github/workflows/docker-image.yml` to `ghcr.io/parallel-7/flashforge-webui`, which is now frozen.
 - The final stage has no `RUN`, so the multi-arch build needs no QEMU. Runs as UID 1000, `DATA_DIR=/data` (a volume), default command `--all-saved-printers`.
 - Host networking is the supported setup: UDP discovery broadcasts do not leave Docker's bridge network.
 - Originally proposed by jasonmeisel (issue #25); credit him in related commits.
@@ -368,7 +376,7 @@ class Service extends EventEmitter<EventMap> {
 
 1. **Dual Build System**: Backend uses esbuild bundling, frontend uses a separate `tsconfig` for browser modules.
 2. **Data Directory Tracking**: Runtime state lives in `<project>/data/`, which is fully gitignored except `data/*.example.json`. Do not re-add generated state to git — `printer_details.json` holds per-printer check codes, which are the printers' LAN auth credentials.
-3. **Camera Streams**: go2rtc manages camera streams per context, but browsers never reach the go2rtc port directly — video flows through an authenticated WebUI proxy at `/api/camera/ws` (see `CameraStreamProxy`). Only the WebUI port should be exposed/forwarded; the unauthenticated go2rtc port (default `1984`) must NOT be forwarded. There is no user-facing global `CameraProxyPort` setting.
+3. **Camera Streams**: go2rtc manages camera streams per context, but browsers never reach the go2rtc port directly — video flows through an authenticated WebUI proxy at `/api/camera/ws` (see `CameraStreamProxy`). Only the WebUI port should be exposed/forwarded; the unauthenticated go2rtc port (default `1984`) must NOT be forwarded. There is no user-facing global `CameraProxyPort` setting. Since 1.2.0, `Go2rtcBinaryManager` binds the go2rtc API (`127.0.0.1:1984`) and RTSP server (`127.0.0.1:8554`) to loopback, so the LAN cannot reach them; only WebRTC (`:8555`) stays on all interfaces. Keep every go2rtc URL on `127.0.0.1`.
 4. **go2rtc Binary**: The binary is downloaded at `pnpm install` time and stored under `resources/bin/`. If download or packaging fails, camera streaming will not work.
 5. **Polling Frequency**: All contexts poll every 3 seconds to avoid inactive-context TCP keep-alive failures.
 6. **Context IDs**: IDs are UUID-based and generated at connection time; they are not tied to IP or serial number.
@@ -376,7 +384,8 @@ class Service extends EventEmitter<EventMap> {
 8. **Graceful Shutdown**: Shutdown stops polling, Discord, printer connections, go2rtc, and the WebUI with layered timeouts.
 9. **Windows Compatibility**: Ctrl+C handling includes a readline bridge on Windows.
 10. **ARMv7 Builds**: Raspberry Pi 32-bit builds target `node20-linuxstatic-armv7`, which depends on `@yao-pkg/pkg`.
-11. **CRLF vs Biome LF**: The repo is checked out CRLF repo-wide, but `biome.json` sets `lineEnding: "lf"`. As a result `pnpm run check` (and `lint`/`format`) reports ~30+ format errors across nearly every source file regardless of what changed — this is pre-existing, not a regression from your edit. Only fix lint/format issues you actually introduced.
+11. **Start Local gating**: material-station printers (`printerFeatures.hasMaterialStation`, i.e. AD5X and the Creator 5 series) have no local file listing, so `static/ui/panels.ts` disables Start Local and `loadFileList('local')` refuses them; Start Recent is disabled only for the Creator 5 series (`hasMultiTool`). This mirrors FlashForgeUI-Electron's embedded WebUI — change both together.
+12. **CRLF vs Biome LF**: The repo is checked out CRLF repo-wide, but `biome.json` sets `lineEnding: "lf"`. As a result `pnpm run check` (and `lint`/`format`) reports ~30+ format errors across nearly every source file regardless of what changed — this is pre-existing, not a regression from your edit. Only fix lint/format issues you actually introduced.
 
 ## Testing Notes
 

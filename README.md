@@ -1,19 +1,3 @@
-> [!IMPORTANT]
-> **📦 FlashForgeWebUI has moved to GitLab:** https://gitlab.com/parallel-7/FlashForgeWebUI
->
-> This GitHub copy is no longer updated. New versions, issues and the wiki are on GitLab:
-> [Releases](https://gitlab.com/parallel-7/FlashForgeWebUI/-/releases) · [Issues](https://gitlab.com/parallel-7/FlashForgeWebUI/-/issues) · [Wiki](https://gitlab.com/parallel-7/FlashForgeWebUI/-/wikis/home)
->
-> **Docker users:** the image moved too. `ghcr.io/parallel-7/flashforge-webui` stays at 1.2.0 and gets no updates. Switch to `registry.gitlab.com/parallel-7/flashforgewebui:latest` — your settings and printers stay in the `flashforge-data` volume.
->
-> - **Docker Compose:** change the `image:` line to `registry.gitlab.com/parallel-7/flashforgewebui:latest`, then run `docker compose pull && docker compose up -d`.
-> - **docker run:**
->   ```bash
->   docker rm -f flashforge-webui
->   docker run -d --name flashforge-webui --network host --init --restart unless-stopped -v flashforge-data:/data registry.gitlab.com/parallel-7/flashforgewebui:latest
->   ```
-> - **Watchtower / auto-updaters** follow the image name, so make this change once.
-
 <div align="center">
   <h1>FlashForge WebUI</h1>
 </div>
@@ -29,11 +13,18 @@
 </div>
 
 <div align="center">
-  <a href="https://github.com/Parallel-7/FlashForgeWebUI/wiki/"><img src="https://img.shields.io/badge/Wiki-Setup%20%26%20Pairing%20Guide-orange?style=for-the-badge&logo=github&logoColor=white" alt="Wiki"></a>
+  <a href="https://gitlab.com/parallel-7/FlashForgeWebUI/-/wikis/home"><img src="https://img.shields.io/badge/Wiki-Setup%20%26%20Pairing%20Guide-orange?style=for-the-badge&logo=gitlab&logoColor=white" alt="Wiki"></a>
 </div>
 
+> [!IMPORTANT]
+> **📦 FlashForgeWebUI has moved to GitLab:** https://gitlab.com/parallel-7/FlashForgeWebUI
+>
+> - **Downloads:** [GitLab Releases](https://gitlab.com/parallel-7/FlashForgeWebUI/-/releases). The GitHub repository does not get updates.
+> - **Docker users:** the image moved to `registry.gitlab.com/parallel-7/flashforgewebui`. The old `ghcr.io` image stays at 1.2.0. [Switch in one step](#switching-from-ghcrio).
+> - **Issues and the wiki** are on GitLab too: [Issues](https://gitlab.com/parallel-7/FlashForgeWebUI/-/issues) · [Wiki](https://gitlab.com/parallel-7/FlashForgeWebUI/-/wikis/home).
+
 <div align="center">
-  <b>New here?</b> Follow <a href="https://github.com/Parallel-7/FlashForgeWebUI/wiki/1.-Pairing-your-printer">Pairing your printer</a> in the wiki to connect your first printer.
+  <b>New here?</b> Follow <a href="https://gitlab.com/parallel-7/FlashForgeWebUI/-/wikis/1.-Pairing-your-printer">Pairing your printer</a> in the wiki to connect your first printer.
 </div>
 
 <div align="center">
@@ -56,11 +47,11 @@ FlashForge WebUI is a lightweight, standalone web interface for monitoring and c
 | **Printer Control** | Pause, resume, and cancel jobs • Temperatures, LEDs, filtration, and homing where the printer supports them • Start recent and local jobs with thumbnail previews |
 | **Upload Job** | Upload a `.gcode`, `.gx`, or `.3mf` from any browser, review its thumbnail and slicer metadata, and start it • Tool-to-slot material matching for material-station printers |
 | **Material Station** | Live IFS slot view (material and color) with a manual slot editor for the AD5X and Creator 5 series |
-| **SSH Tools** | File manager, calibration assistant, and remote reboot for the Adventurer 5M, 5M Pro, and AD5X • Requires SSH set up with [FlashForge-EasySSH](https://github.com/Parallel-7/FlashForge-EasySSH) |
+| **SSH Tools** | File manager, calibration assistant, and remote reboot for the Adventurer 5M, 5M Pro, and AD5X • Requires SSH set up with [FlashForge-EasySSH](https://gitlab.com/parallel-7/FlashForge-EasySSH) |
 | **Spoolman Integration** | Filament usage tracking: the active spool on single-extruder printers, and per-job, per-tool tracking on material-station printers |
 | **Discord Notifications** | Webhook notifications for print events, plus periodic status updates with optional camera snapshots |
 | **Responsive Dashboard** | Customizable grid-based UI that works on desktop, tablet, and mobile |
-| **Cross-Platform** | Native binaries for Windows, macOS, and Linux (x64, ARM64, ARMv7) • Multi-arch Docker image on GHCR |
+| **Cross-Platform** | Native binaries for Windows, macOS, and Linux (x64, ARM64, ARMv7) • Multi-arch Docker image on the GitLab container registry |
 
 </div>
 
@@ -103,7 +94,7 @@ FlashForge WebUI supports a wide range of FlashForge printers through its adapta
   <h3>Pre-built Binaries</h3>
 </div>
 
-Download the appropriate binary for your platform from the [Releases](https://github.com/Parallel-7/FlashForgeWebUI/releases) page:
+Download the appropriate binary for your platform from the [Releases](https://gitlab.com/parallel-7/FlashForgeWebUI/-/releases) page:
 
 <div align="center">
 
@@ -135,10 +126,10 @@ chmod +x flashforge-webui-linux-arm64.bin
   <h3>Docker</h3>
 </div>
 
-A multi-arch image (x64, ARM64, ARMv7) is published to the GitHub Container Registry with each release. It wraps the same release binaries listed above.
+A multi-arch image (x64, ARM64, ARMv7) is published to the GitLab container registry with each release. It wraps the same release binaries listed above.
 
 ```bash
-docker run -d --name flashforge-webui --network host --init --restart unless-stopped   -v flashforge-data:/data ghcr.io/parallel-7/flashforge-webui:latest
+docker run -d --name flashforge-webui --network host --init --restart unless-stopped -v flashforge-data:/data registry.gitlab.com/parallel-7/flashforgewebui:latest
 ```
 
 Or use the [`compose.yaml`](compose.yaml) in this repository:
@@ -153,13 +144,38 @@ docker compose up -d
 | --- | --- |
 | `latest` | Latest stable release |
 | `X.Y.Z` / `X.Y` | A specific stable release |
-| `alpha` | Latest pre-release |
 
 </div>
 
 - **Host networking is recommended.** Printer discovery uses a UDP broadcast, which does not leave Docker's default bridge network. Host networking also lets camera WebRTC work with no extra setup. Docker host networking works on Linux, which includes the Raspberry Pi. On Docker Desktop (Windows/macOS), use bridge mode with `-p 3000:3000 -p 8555:8555` and add printers by IP address.
 - **Data:** config, saved printers (including their check codes), and caches live in the `/data` volume. Keep it on a named volume or a host folder. The container runs as UID `1000`. If you bind-mount a host folder, make it writable by that user (`sudo chown 1000:1000 ./data`).
-- **Startup mode:** the image starts with `--all-saved-printers`. To use a different mode, pass it after the image name, for example `... flashforge-webui:latest --last-used`.
+- **Startup mode:** the image starts with `--all-saved-printers`. To use a different mode, pass it after the image name, for example `... flashforgewebui:latest --last-used`.
+
+<a id="switching-from-ghcrio"></a>
+#### Switching from ghcr.io
+
+Until 1.2.0, the image was `ghcr.io/parallel-7/flashforge-webui`. That image stays available, but it gets no updates. Only the image name changes. Your settings and saved printers are in the `flashforge-data` volume, and the new container uses the same volume.
+
+**Docker Compose:** change the `image:` line in your `compose.yaml`:
+
+```yaml
+    image: registry.gitlab.com/parallel-7/flashforgewebui:latest
+```
+
+Then run:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+**`docker run`:** remove the old container (this keeps the volume), then start the new image:
+
+```bash
+docker rm -f flashforge-webui
+docker run -d --name flashforge-webui --network host --init --restart unless-stopped -v flashforge-data:/data registry.gitlab.com/parallel-7/flashforgewebui:latest
+```
+
+**Watchtower and other auto-updaters** follow the image name. They keep the old 1.2.0 image until you make this change once.
 
 <div align="center">
   <h3>Running from Source</h3>
@@ -169,7 +185,7 @@ All dependencies — including the `@ghosttypes` and `@parallel-7` scoped packag
 
 ```bash
 # Clone the repository
-git clone https://github.com/Parallel-7/FlashForgeWebUI.git
+git clone https://gitlab.com/parallel-7/FlashForgeWebUI.git
 cd FlashForgeWebUI
 
 # Install dependencies
@@ -207,9 +223,9 @@ Or if accessing from another device on your network:
 http://<server-ip>:3000
 ```
 
-**Pairing a Printer:** See the [wiki](https://github.com/Parallel-7/FlashForgeWebUI/wiki/) for step-by-step pairing instructions, including where to find the check code and serial number. It also covers multiple printers and OrcaSlicer integration.
+**Pairing a Printer:** See the [wiki](https://gitlab.com/parallel-7/FlashForgeWebUI/-/wikis/home) for step-by-step pairing instructions, including where to find the check code and serial number. It also covers multiple printers and OrcaSlicer integration.
 
-**Checking Your Version:** Click the info button in the top bar to open the About window. It shows the running version and links to the [Releases](https://github.com/Parallel-7/FlashForgeWebUI/releases) page, so you can see whether an update is available.
+**Checking Your Version:** Click the info button in the top bar to open the About window. It shows the running version and links to the [Releases](https://gitlab.com/parallel-7/FlashForgeWebUI/-/releases) page, so you can see whether an update is available.
 
 **Default Login:** The default password is `changeme`. You should change this in the active config file (by default `data/config.json`, or the directory pointed to by `DATA_DIR`) or via the `--webui-password` flag.
 
@@ -290,7 +306,7 @@ pnpm run check
 FF_EMULATOR_ROOT=/path/to/flashforge-emulator-v2 pnpm run test:e2e
 ```
 
-Unit tests live alongside the source under `src/` (`*.test.ts`) and run through Jest. The browser E2E suite under `tests/e2e/` builds the app and drives it with Playwright against [flashforge-emulator-v2](https://gitlab.com/GhostTypes/flashforge-emulator-v2). CI runs both on every push and pull request to `main` and `alpha`.
+Unit tests live alongside the source under `src/` (`*.test.ts`) and run through Jest. The browser E2E suite under `tests/e2e/` builds the app and drives it with Playwright against [flashforge-emulator-v2](https://gitlab.com/GhostTypes/flashforge-emulator-v2). Run both before you open a merge request.
 
 <div align="center">
   <h2>Building from Source</h2>
@@ -317,7 +333,7 @@ pnpm run build:mac-arm      # macOS ARM (Apple Silicon)
 | **"Cannot GET /" or blank page when accessing WebUI** | If running from source: Make sure you ran `pnpm run build` before `pnpm start`<br>If using a pre-1.0.2 binary: Update to version 1.0.2 or later (fixes static file serving bug) |
 | **"Permission denied" when running binary** | Run `chmod +x flashforge-webui-linux-*.bin` to make executable |
 | **Port already in use** | Change the port in the active config file (default `data/config.json`, or the directory pointed to by `DATA_DIR`) or use `--webui-port=3001` |
-| **Cannot connect to printer** | Ensure your printer is on the same network as the device running WebUI<br>Check that the printer's IP address is correct<br>For legacy printers, ensure TCP port 8899 is accessible<br>When adding a modern printer by hand, enter both its serial number and check code<br>See the [wiki](https://github.com/Parallel-7/FlashForgeWebUI/wiki/) for pairing instructions |
+| **Cannot connect to printer** | Ensure your printer is on the same network as the device running WebUI<br>Check that the printer's IP address is correct<br>For legacy printers, ensure TCP port 8899 is accessible<br>When adding a modern printer by hand, enter both its serial number and check code<br>See the [wiki](https://gitlab.com/parallel-7/FlashForgeWebUI/-/wikis/home) for pairing instructions |
 | **Docker: no printers found by discovery** | Run the container with host networking (`--network host`). On Docker Desktop, add the printer by IP address instead |
 | **Camera works locally but not remotely** | Forward only the WebUI port (default `3000`). Video is tunneled through it, so the go2rtc port (`1984`) should never be forwarded |
 | **`401 Unauthorized` from `npm.pkg.github.com` when installing** | Older versions pulled some packages from GitHub Packages through `package-lock.json`. Since 1.2.0 every dependency is on public npm and the project uses pnpm: update your checkout and run `pnpm install`, not `npm install` |
@@ -331,7 +347,7 @@ pnpm run build:mac-arm      # macOS ARM (Apple Silicon)
 
 <div align="center">
 
-All development happens on the `alpha` branch. Fork the repo, branch from `alpha`, and open your pull request against `alpha`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, checks, and release flow.
+All development happens on the `alpha` branch. Fork the repo on GitLab, branch from `alpha`, and open your merge request against `alpha`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, checks, and release flow.
 
 </div>
 
@@ -352,8 +368,8 @@ All development happens on the `alpha` branch. Fork the repo, branch from `alpha
 | Project | Role |
 | --- | --- |
 | **[ff-5mp-api-ts](https://gitlab.com/GhostTypes/ff-5mp-api-ts)** | FlashForge API Client Library |
-| **[slicer-meta](https://github.com/Parallel-7/slicer-meta)** | Printer Metadata & Model Utilities |
-| **[FlashForgeUI-Electron](https://github.com/Parallel-7/FlashForgeUI-Electron)** | Original Desktop Application |
+| **[slicer-meta](https://gitlab.com/parallel-7/slicer-meta)** | Printer Metadata & Model Utilities |
+| **[FlashForgeUI-Electron](https://gitlab.com/parallel-7/FlashForgeUI-Electron)** | Original Desktop Application |
 | **[Spoolman](https://github.com/Donkie/Spoolman)** | Filament Management |
 | **[go2rtc](https://github.com/AlexxIT/go2rtc)** | Camera Streaming |
 
