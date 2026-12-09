@@ -499,8 +499,11 @@ export class WebSocketManager extends EventEmitter {
     return {
       printerState: status.state, // Note: 'state' not 'printerState'
       firmwareState: status.firmwareState,
+      doorStatus: status.doorStatus,
       contextId,
       printerConnected: data.isConnected,
+      speedPercent: status.speedPercent,
+      zOffsetMm: status.zOffsetMm,
       observedAt: status.lastUpdate.getTime(),
       statusAgeMs: Math.max(0, Date.now() - status.lastUpdate.getTime()),
       bedTemperature: Math.round(bedTemp.current),

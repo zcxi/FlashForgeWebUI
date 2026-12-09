@@ -10,6 +10,7 @@
 
 import type { DeductionSummary, PrinterStatus, SpoolmanStationTracking } from '../app.js';
 import { state } from '../core/AppState.js';
+import { updateDoorStatus } from '../features/door-status.js';
 import { renderJobCommandControls } from '../features/job-commands.js';
 import { isSpoolmanAvailableForCurrentContext } from '../features/layout-theme.js';
 import { $, hideElement, setTextContent, showElement } from '../shared/dom.js';
@@ -41,6 +42,7 @@ export function updateConnectionStatus(connected: boolean): void {
 export function updatePrinterStatus(status: PrinterStatus | null): void {
   state.printerStatus = status;
   updatePrinterStateCard(status);
+  updateDoorStatus(status);
   if (!status || status.printerConnected === false) {
     setTextContent('bed-temp', '--°C / --°C');
     setTextContent('extruder-temp', '--°C / --°C');
@@ -233,13 +235,7 @@ export function updateCreator5TemperatureCard(status: PrinterStatus | null): voi
   });
 }
 
-/**
- * Populate the read-only TVOC air-quality reading and gate the filtration
- * controls. Every printer that mounts this card (filtration-capable printers and
- * the Creator 5 Pro) shows both its filtration mode/controls and its TVOC level.
- * The Creator 5 Pro reports TVOC but cannot switch filtration modes, so its
- * control buttons are shown but disabled.
- */
+/** Populate the filtration card when the selected printer supports the controls. */
 export function updateTvocDisplay(status: PrinterStatus | null): void {
   const tvocInfo = $('tvoc-info');
   const filtrationSection = $('filtration-section');
@@ -247,11 +243,9 @@ export function updateTvocDisplay(status: PrinterStatus | null): void {
     return;
   }
 
-  // The card itself is only mounted for filtration-capable printers or the
-  // Creator 5 Pro (see layout-theme component gating), so whenever it exists we
-  // show both the filtration controls and the TVOC readout together.
-  filtrationSection?.classList.remove('hidden');
-  tvocInfo?.classList.remove('hidden');
+  const supportsFiltration = state.printerFeatures?.hasFiltration === true;
+  filtrationSection?.classList.toggle('hidden', !supportsFiltration);
+  tvocInfo?.classList.toggle('hidden', !supportsFiltration);
 
   const tvoc = status?.tvocLevel;
   setTextContent(
@@ -259,12 +253,10 @@ export function updateTvocDisplay(status: PrinterStatus | null): void {
     tvoc !== undefined && !Number.isNaN(tvoc) ? `${Math.round(tvoc)}` : '--'
   );
 
-  // The Creator 5 Pro exposes a TVOC sensor but no filtration-mode control.
-  const isCreator5Pro = Boolean(state.printerFeatures?.isCreator5Pro);
   for (const id of ['btn-external-filtration', 'btn-internal-filtration', 'btn-no-filtration']) {
     const btn = $(id) as HTMLButtonElement | null;
     if (btn) {
-      btn.disabled = isCreator5Pro;
+      btn.disabled = !supportsFiltration;
     }
   }
 }
@@ -534,7 +526,10 @@ function updateButtonStates(printerState: string): void {
   // series) expose no TCP/G-code passthrough, so disable the button while printing
   // OR when the active printer explicitly reports G-code commands unavailable.
   const gcodeUnavailable = state.printerFeatures?.gcodeCommands?.available === false;
-  if (homeAxesBtn) homeAxesBtn.disabled = !isReadyForNewJob || gcodeUnavailable;
+  if (homeAxesBtn) {
+    homeAxesBtn.disabled = !isReadyForNewJob || gcodeUnavailable;
+    homeAxesBtn.title = gcodeUnavailable ? 'Home axes from the printer’s screen' : '';
+  }
   const clearStatusBtn = $('btn-clear-status') as HTMLButtonElement | null;
   if (clearStatusBtn) clearStatusBtn.disabled = !isReadyForNewJob && printerState !== 'Error';
 

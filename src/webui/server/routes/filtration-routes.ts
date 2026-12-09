@@ -51,12 +51,12 @@ export function registerFiltrationRoutes(router: Router, deps: RouteDependencies
           );
         }
 
-        const { contextId, backend } = contextResult;
+        const { backend } = contextResult;
         if (!backend) {
           return sendErrorResponse<StandardAPIResponse>(res, 503, 'Backend not available');
         }
 
-        if (!deps.backendManager.isFeatureAvailable(contextId, 'filtration')) {
+        if (!backend.getBackendStatus().features?.filtration.controllable) {
           return sendErrorResponse<StandardAPIResponse>(
             res,
             400,

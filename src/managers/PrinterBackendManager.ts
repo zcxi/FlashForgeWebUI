@@ -472,6 +472,16 @@ export class PrinterBackendManager extends EventEmitter {
       };
     }
 
+    if (!backend.isFeatureAvailable('gcode-commands')) {
+      return {
+        success: false,
+        command,
+        error: 'Raw G-code is unavailable on this printer',
+        executionTime: 0,
+        timestamp: new Date(),
+      };
+    }
+
     return await backend.executeGCodeCommand(command);
   }
 

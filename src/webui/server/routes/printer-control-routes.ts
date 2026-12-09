@@ -9,11 +9,17 @@ import { canControlPrint } from '../../../types/polling';
 import { toAppError } from '../../../utils/error.utils';
 import type { StandardAPIResponse } from '../../types/web-api.types';
 import type { AuthenticatedRequest } from '../auth-middleware';
-import { type RouteDependencies, resolveContext, sendErrorResponse } from './route-helpers';
+import {
+  isExpectedJobFresh,
+  matchesExpectedJob,
+  type RouteDependencies,
+  readExpectedJob,
+  resolveContext,
+  sendErrorResponse,
+} from './route-helpers';
 
 type JobControlExecutor = (contextId: string) => Promise<{ success: boolean; error?: string }>;
 type PrintAction = 'pause' | 'resume' | 'cancel';
-type ExpectedJob = { fileName: string | null; observedAt: number; elapsedSeconds?: number };
 type ControlResponse = StandardAPIResponse & { requestedAt?: number };
 
 interface JobControlRoute {
@@ -21,6 +27,7 @@ interface JobControlRoute {
   readonly executor: JobControlExecutor;
   readonly successMessage: string;
   readonly printAction?: PrintAction;
+  readonly requiresGCode?: true;
 }
 
 export function registerPrinterControlRoutes(router: Router, deps: RouteDependencies): void {
@@ -31,6 +38,7 @@ export function registerPrinterControlRoutes(router: Router, deps: RouteDependen
       path: '/printer/control/home',
       executor: async (contextId) => deps.backendManager.executeGCodeCommand(contextId, '~G28'),
       successMessage: 'Homing axes...',
+      requiresGCode: true,
     },
     {
       path: '/printer/control/pause',
@@ -65,6 +73,13 @@ export function registerPrinterControlRoutes(router: Router, deps: RouteDependen
         }
 
         const { contextId } = contextResult;
+        if (
+          route.requiresGCode &&
+          !deps.backendManager.isFeatureAvailable(contextId, 'gcode-commands')
+        ) {
+          return sendErrorResponse(res, 400, 'Manual homing is unavailable on this printer');
+        }
+
         if (route.printAction && submittingJobCommands.has(contextId)) {
           return sendErrorResponse(res, 409, 'A print command is already being submitted');
         }
@@ -77,10 +92,8 @@ export function registerPrinterControlRoutes(router: Router, deps: RouteDependen
             const expected = readExpectedJob(req.body.expectedJob);
             if (!expected) return sendErrorResponse(res, 400, 'Invalid expected printer job');
 
-            const age = Date.now() - expected.observedAt;
             if (
-              age < 0 ||
-              age > 15_000 ||
+              !isExpectedJobFresh(expected) ||
               expected.observedAt <= (lastRequestedAt.get(contextId) ?? 0)
             ) {
               return sendErrorResponse(
@@ -101,15 +114,9 @@ export function registerPrinterControlRoutes(router: Router, deps: RouteDependen
                 : route.printAction === 'resume'
                   ? state === 'Paused'
                   : canControlPrint(state);
-            const elapsed = latest.status.printDuration;
-            const elapsedReset =
-              expected.elapsedSeconds !== undefined &&
-              typeof elapsed === 'number' &&
-              elapsed + 2 < expected.elapsedSeconds;
             if (
               !allowed ||
-              elapsedReset ||
-              (latest.status.currentJob?.trim() || null) !== expected.fileName
+              !matchesExpectedJob(expected, latest.status.currentJob, latest.status.printDuration)
             ) {
               return sendErrorResponse(res, 409, 'The printer job or state has changed');
             }
@@ -192,20 +199,6 @@ export function registerPrinterControlRoutes(router: Router, deps: RouteDependen
       return sendErrorResponse<StandardAPIResponse>(res, 500, appError.message);
     }
   });
-}
-
-function readExpectedJob(value: unknown): ExpectedJob | null {
-  if (typeof value !== 'object' || value === null) return null;
-  const { fileName, observedAt, elapsedSeconds } = value as Partial<ExpectedJob>;
-  if (
-    !(fileName === null || typeof fileName === 'string') ||
-    typeof observedAt !== 'number' ||
-    !Number.isSafeInteger(observedAt) ||
-    (elapsedSeconds !== undefined && (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0))
-  ) {
-    return null;
-  }
-  return { fileName, observedAt, elapsedSeconds };
 }
 
 async function handleLedControl(

@@ -68,6 +68,11 @@ import { refreshCalibrationButton, setupCalibration } from './features/calibrati
 import { refreshFileManagerButton, setupFileManager } from './features/file-manager.js';
 import { refreshIfsStationCard, setupIfsStationCard } from './features/ifs-station.js';
 import { setupJobUpload } from './features/job-upload.js';
+import {
+  renderPrintAdjustments,
+  setupPrintAdjustments,
+  trackPrintAdjustmentTelemetry,
+} from './features/print-adjustments.js';
 import { refreshPrintGuard, resetPrintGuard, setupPrintGuard } from './features/printguard.js';
 import { refreshRebootButton, setupReboot } from './features/reboot.js';
 import { refreshSSHSettings, setupSSHSettings } from './features/ssh.js';
@@ -148,6 +153,8 @@ export interface PrinterStatus {
   firmwareState?: string;
   contextId?: string;
   printerConnected?: boolean;
+  speedPercent?: number;
+  zOffsetMm?: number;
   observedAt?: number;
   statusAgeMs?: number;
   bedTemperature: number;
@@ -175,6 +182,7 @@ export interface PrinterStatus {
   chamberTargetTemperature?: number;
   hasChamberControl?: boolean;
   isCreator5Pro?: boolean;
+  doorStatus?: 'open' | 'closed' | 'unknown';
   tvocLevel?: number;
 }
 
@@ -483,6 +491,7 @@ onConnectionChange((connected) => {
   updateConnectionStatus(connected);
   if (!connected) {
     trackJobTelemetry(null);
+    trackPrintAdjustmentTelemetry(null);
     updatePrinterStatus(null);
   }
 });
@@ -491,6 +500,7 @@ onStatusUpdate((status) => {
   const contextId = getCurrentContextId();
   if (contextId && status?.contextId && status.contextId !== contextId) return;
   trackJobTelemetry(status);
+  trackPrintAdjustmentTelemetry(status);
   updatePrinterStatus(status);
   void refreshIfsStationCard();
 });
@@ -537,6 +547,7 @@ async function initialize(): Promise<void> {
   setupJobControlEventHandlers();
   setupMaterialMatchingHandlers();
   setupJobUpload();
+  setupPrintAdjustments();
   setupPrintGuard();
   setupSpoolmanHandlers();
   setupIfsStationCard();
@@ -557,6 +568,7 @@ async function initialize(): Promise<void> {
     onContextSwitched: async () => {
       void refreshPrintGuard();
       await loadPrinterFeatures();
+      renderPrintAdjustments();
       await loadSpoolmanConfig();
       initializeCamera();
       void refreshFileManagerButton();
@@ -583,6 +595,7 @@ async function initialize(): Promise<void> {
     onSpoolmanPanelUpdate: () => updateSpoolmanPanelState(),
     onAfterLayoutRefresh: () => {
       updateFeatureVisibility();
+      renderPrintAdjustments();
       initializeCamera();
       void refreshPrintGuard();
     },

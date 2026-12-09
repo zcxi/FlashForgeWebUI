@@ -515,6 +515,10 @@ body {
   margin-bottom: 0;
 }
 
+#printer-door-row[hidden] {
+  display: none;
+}
+
 .detail-row {
   display: flex;
   justify-content: space-between;
@@ -4033,4 +4037,60 @@ body {
 .job-upload-mapping-spool {
   color: var(--text-color-secondary);
   font-style: italic;
+}
+
+/* Creator 5 print adjustments */
+#btn-adjust-print {
+  margin-inline-start: auto;
+  flex: 0 1 auto;
+  padding: 6px 10px;
+  font-size: 14px;
+}
+
+#print-adjustments-dialog {
+  margin: auto;
+  width: min(440px, calc(100% - 32px));
+  padding: 20px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  color: var(--text-color);
+  background: var(--card-bg);
+}
+
+#print-adjustments-dialog::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+
+#print-adjustments-dialog header,
+#print-adjustments-dialog form:not([method]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+#print-adjustments-dialog h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+#print-adjustments-dialog label {
+  width: 100%;
+}
+
+#print-adjustments-dialog label span {
+  color: var(--text-color-secondary);
+  font-size: 13px;
+}
+
+#print-adjustments-dialog input {
+  width: 90px;
+  padding: 8px;
+}
+
+#print-adjustments-status {
+  margin: 0;
+  min-height: 1.5em;
 }

@@ -89,8 +89,11 @@ export interface ToolTemperatureData {
 export interface PrinterStatusData {
   readonly printerState: string;
   readonly firmwareState?: string;
+  readonly doorStatus?: 'open' | 'closed' | 'unknown';
   readonly contextId?: string;
   readonly printerConnected?: boolean;
+  readonly speedPercent?: number;
+  readonly zOffsetMm?: number;
   readonly observedAt?: number;
   readonly statusAgeMs?: number;
   readonly bedTemperature: number;

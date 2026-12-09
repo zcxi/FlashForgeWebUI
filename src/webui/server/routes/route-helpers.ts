@@ -55,6 +55,43 @@ export interface ResolvedContext {
   readonly backend?: BasePrinterBackend;
 }
 
+export interface ExpectedJob {
+  readonly fileName: string | null;
+  readonly observedAt: number;
+  readonly elapsedSeconds?: number;
+}
+
+export function readExpectedJob(value: unknown): ExpectedJob | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { fileName, observedAt, elapsedSeconds } = value as Partial<ExpectedJob>;
+  if (
+    !(fileName === null || typeof fileName === 'string') ||
+    typeof observedAt !== 'number' ||
+    !Number.isSafeInteger(observedAt) ||
+    (elapsedSeconds !== undefined && (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0))
+  ) {
+    return null;
+  }
+  return { fileName, observedAt, elapsedSeconds };
+}
+
+export function isExpectedJobFresh(expected: ExpectedJob, now = Date.now()): boolean {
+  return expected.observedAt <= now && now - expected.observedAt <= 15_000;
+}
+
+export function matchesExpectedJob(
+  expected: ExpectedJob,
+  fileName: string | null | undefined,
+  elapsedSeconds: number | undefined
+): boolean {
+  return (
+    (fileName?.trim() || null) === expected.fileName &&
+    (expected.elapsedSeconds === undefined ||
+      typeof elapsedSeconds !== 'number' ||
+      elapsedSeconds + 2 >= expected.elapsedSeconds)
+  );
+}
+
 /**
  * Result union for context resolution attempts.
  */

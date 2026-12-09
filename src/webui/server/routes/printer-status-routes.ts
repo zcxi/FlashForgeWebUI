@@ -51,8 +51,11 @@ interface ExtendedPrinterStatus {
   readonly toolTemps?: ReadonlyArray<{ readonly current: number; readonly set: number }>;
   readonly chamberTemp?: number;
   readonly chamberTargetTemp?: number;
+  readonly speedPercent?: number;
+  readonly zOffsetMm?: number;
   readonly hasChamberControl?: boolean;
   readonly isCreator5Pro?: boolean;
+  readonly doorStatus?: 'open' | 'closed' | 'unknown';
   readonly tvoc?: number;
 }
 
@@ -93,8 +96,11 @@ export function registerPrinterStatusRoutes(router: Router, deps: RouteDependenc
       let toolTemps: Array<{ current: number; target: number }> | undefined;
       let chamberTemperature: number | undefined;
       let chamberTargetTemperature: number | undefined;
+      let speedPercent: number | undefined;
+      let zOffsetMm: number | undefined;
       let hasChamberControl: boolean | undefined;
       let isCreator5Pro: boolean | undefined;
+      let doorStatus: ExtendedPrinterStatus['doorStatus'];
       let tvocLevel: number | undefined;
 
       if (isExtendedPrinterStatus(statusResult.status)) {
@@ -146,6 +152,9 @@ export function registerPrinterStatusRoutes(router: Router, deps: RouteDependenc
           chamberTargetTemperature = Math.round(statusResult.status.chamberTargetTemp ?? 0);
         }
         isCreator5Pro = statusResult.status.isCreator5Pro;
+        speedPercent = statusResult.status.speedPercent;
+        zOffsetMm = statusResult.status.zOffsetMm;
+        doorStatus = isCreator5Pro ? statusResult.status.doorStatus ?? 'unknown' : undefined;
         tvocLevel = statusResult.status.tvoc;
       }
 
@@ -174,8 +183,11 @@ export function registerPrinterStatusRoutes(router: Router, deps: RouteDependenc
           toolTemps,
           chamberTemperature,
           chamberTargetTemperature,
+          speedPercent,
+          zOffsetMm,
           hasChamberControl,
           isCreator5Pro,
+          doorStatus,
           tvocLevel,
         },
       };
@@ -213,7 +225,7 @@ export function registerPrinterStatusRoutes(router: Router, deps: RouteDependenc
       const featureResponse: PrinterFeatures = {
         hasCamera: deps.backendManager.isFeatureAvailable(contextId, 'camera'),
         hasLED: deps.backendManager.isFeatureAvailable(contextId, 'led-control'),
-        hasFiltration: deps.backendManager.isFeatureAvailable(contextId, 'filtration'),
+        hasFiltration: features.filtration.controllable,
         hasMaterialStation: deps.backendManager.isFeatureAvailable(contextId, 'material-station'),
         canPause: features.jobManagement.pauseResume,
         canResume: features.jobManagement.pauseResume,
