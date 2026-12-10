@@ -38,14 +38,16 @@ export async function loadSpoolmanConfig(): Promise<void> {
   }
 
   try {
+    const contextId = getCurrentContextId();
     const result = await apiRequest<SpoolmanConfigResponse>('/api/spoolman/config');
 
-    if (result.success) {
+    if (contextId === getCurrentContextId() && result.success) {
       state.spoolmanConfig = result;
 
       if (result.enabled && result.contextId) {
         await fetchActiveSpoolForContext(result.contextId);
       }
+      if (contextId !== getCurrentContextId()) return;
 
       const settings = getCurrentSettings();
       applySettings(settings);
@@ -72,6 +74,7 @@ export async function fetchActiveSpoolForContext(contextId?: string): Promise<vo
     const result = await apiRequest<ActiveSpoolResponse>(
       `/api/spoolman/active/${encodeURIComponent(targetContextId)}`
     );
+    if (targetContextId !== getCurrentContextId()) return;
 
     if (result.success) {
       state.activeSpool = result.spool;

@@ -24,6 +24,7 @@ export interface EmulatorDetail {
   /** Machine status string (e.g. "Idle"); the not-printing safety gate reads it. */
   status?: string;
   printFileName?: string;
+  printDuration?: number;
   platTargetTemp?: number;
   rightTargetTemp?: number;
   nozzleTargetTemps?: number[];
@@ -123,13 +124,20 @@ export const postRaw = async <T>(
 export const openWithRememberedToken = async (
   page: Page,
   webui: StandaloneWebUI,
-  token: string
+  token: string,
+  mode: 'view' | 'control' = 'view'
 ): Promise<void> => {
   await page.addInitScript((value) => localStorage.setItem('webui-token', value), token);
   await page.goto(webui.baseUrl, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#main-ui')).toBeVisible();
   await expect(page.locator('#login-screen')).toBeHidden();
   await expect(page.locator('#connection-text')).toHaveText('Connected');
+  if (mode === 'control') {
+    const toggle = page.locator('#printer-mode-toggle');
+    await expect(toggle).toHaveText('View mode');
+    await toggle.click();
+    await expect(toggle).toHaveText('Control mode');
+  }
 };
 
 /** Switches the active printer context through the built WebUI's printer selector. */
@@ -142,6 +150,13 @@ export const switchPrinterInUi = async (
   const contextId = await resolveContextId(webui, token, machineName);
   const selector = page.locator('#printer-select');
   await expect(selector).toBeVisible();
-  await selector.selectOption(contextId);
+  if (await selector.inputValue() !== contextId) {
+    const features = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === '/api/printer/features' &&
+      response.request().headers()['x-printer-context'] === contextId
+    );
+    await selector.selectOption(contextId);
+    expect((await features).ok()).toBe(true);
+  }
   await expect(page.locator('#connection-text')).toHaveText('Connected');
 };

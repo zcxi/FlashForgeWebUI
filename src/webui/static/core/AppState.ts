@@ -33,6 +33,7 @@ export class AppState {
   public isConnected: boolean = false;
   public printerStatus: PrinterStatus | null = null;
   public printerFeatures: PrinterFeatures | null = null;
+  public printGuardAvailable = false;
   public selectedFile: string | null = null;
   public jobMetadata: Map<string, WebUIJobFile> = new Map();
   public pendingJobStart: PendingJobStart | null = null;
@@ -77,7 +78,10 @@ let isMobileLayout = false;
  */
 export interface MaterialMatchingHooks {
   /** Runs in place of the default job-start request. Return true to close the modal. */
-  onConfirm?: (mappings: MaterialMapping[], spoolAssignments: SpoolAssignment[]) => Promise<boolean>;
+  onConfirm?: (
+    mappings: MaterialMapping[],
+    spoolAssignments: SpoolAssignment[]
+  ) => Promise<boolean>;
   /** Runs when the modal is dismissed without confirming. */
   onCancel?: () => void;
 }

@@ -168,6 +168,10 @@ export class WebUIGridManager {
     this.requireContainer().classList.add('edit-mode');
   }
 
+  public isEditing(): boolean {
+    return this.container?.classList.contains('edit-mode') ?? false;
+  }
+
   public disableEdit(): void {
     if (!this.grid) return;
     this.grid.enableMove(false);

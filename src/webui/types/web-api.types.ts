@@ -151,6 +151,7 @@ export interface MaterialMapping {
  */
 export interface WebSocketCommand {
   readonly command: WebSocketCommandType;
+  readonly contextId?: string | null;
   readonly gcode?: string;
   readonly data?: unknown;
 }

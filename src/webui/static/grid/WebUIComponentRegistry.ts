@@ -16,15 +16,22 @@ import type {
   WebUIGridLayout,
 } from './types.js';
 
-const DEFAULT_LAYOUT_VERSION = 2;
+const DEFAULT_LAYOUT_VERSION = 3;
 
 const COMPONENT_DEFINITIONS: Record<string, WebUIComponentDefinition> = {
   camera: {
     id: 'camera',
     displayName: 'Camera View',
-    defaultSize: { w: 6, h: 6 },
+    defaultSize: { w: 7, h: 7 },
     minSize: { w: 2, h: 2 },
     defaultPosition: { x: 0, y: 0 },
+  },
+  printguard: {
+    id: 'printguard',
+    displayName: 'PrintGuard',
+    defaultSize: { w: 5, h: 5 },
+    minSize: { w: 4, h: 3 },
+    defaultPosition: { x: 7, y: 0 },
   },
   controls: {
     id: 'controls',
@@ -111,8 +118,19 @@ const COMPONENT_TEMPLATES: Record<string, WebUIComponentTemplate> = {
           <div id="camera-placeholder" class="no-camera" role="status">Camera unavailable</div>
           <div id="camera-fps-overlay" class="camera-fps-overlay hidden">-- FPS</div>
         </div>
-        <div id="printguard-panel" class="printguard-panel" hidden></div>
       </div>
+    `,
+  },
+  printguard: {
+    id: 'printguard',
+    html: `
+      <section class="panel printguard-card" aria-labelledby="printguard-title">
+        <div class="panel-header">
+          <i data-lucide="shield-check" aria-hidden="true"></i>
+          <h2 id="printguard-title">PrintGuard</h2>
+        </div>
+        <div id="printguard-panel" class="panel-content printguard-panel" hidden></div>
+      </section>
     `,
   },
   controls: {
@@ -120,24 +138,25 @@ const COMPONENT_TEMPLATES: Record<string, WebUIComponentTemplate> = {
     html: `
       <div class="panel" id="control-grid">
         <div class="panel-header">Controls
-          <button type="button" class="control-btn" id="btn-adjust-print" hidden disabled aria-haspopup="dialog" aria-controls="print-adjustments-dialog">Adjust Print</button>
+          <span class="view-mode-note">Locked in View mode</span>
+          <button type="button" class="control-btn" id="btn-adjust-print" data-control-only hidden disabled aria-haspopup="dialog" aria-controls="print-adjustments-dialog">Adjust Print</button>
         </div>
         <div class="panel-content controls-content">
           <div id="job-actions" class="job-actions" role="group" aria-label="Current print">
-            <button id="btn-pause" class="control-btn" disabled>Pause</button>
-            <button id="btn-resume" class="control-btn" disabled>Resume</button>
-            <button id="btn-cancel" class="control-btn" disabled>Cancel Print</button>
+            <button id="btn-pause" class="control-btn" data-control-only disabled>Pause</button>
+            <button id="btn-resume" class="control-btn" data-control-only disabled>Resume</button>
+            <button id="btn-cancel" class="control-btn" data-control-only disabled>Cancel Print</button>
             <p id="job-command-status" role="status" hidden></p>
           </div>
           <div class="utility-actions">
-            <button id="btn-led-on" class="control-btn">LED On</button>
-            <button id="btn-clear-status" class="control-btn">Clear Status</button>
-            <button id="btn-led-off" class="control-btn">LED Off</button>
-            <button id="btn-home-axes" class="control-btn">Home Axes</button>
-            <button id="btn-start-recent" class="control-btn">Recent Files</button>
-            <button id="btn-start-local" class="control-btn">Local Files</button>
+            <button id="btn-led-on" data-control-only class="control-btn">LED On</button>
+            <button id="btn-clear-status" data-control-only class="control-btn">Clear Status</button>
+            <button id="btn-led-off" data-control-only class="control-btn">LED Off</button>
+            <button id="btn-home-axes" data-control-only class="control-btn">Home Axes</button>
+            <button id="btn-start-recent" data-control-only class="control-btn">Recent Files</button>
+            <button id="btn-start-local" data-control-only class="control-btn">Local Files</button>
             <button id="btn-refresh" class="control-btn">Refresh Status</button>
-            <button id="btn-upload-job" class="control-btn">Upload Job</button>
+            <button id="btn-upload-job" data-control-only class="control-btn">Upload Job</button>
           </div>
         </div>
       </div>
@@ -189,15 +208,15 @@ const COMPONENT_TEMPLATES: Record<string, WebUIComponentTemplate> = {
           <div class="temp-row">
             <span>Bed: <span id="bed-temp">--°C / --°C</span></span>
             <div class="temp-buttons">
-              <button id="btn-bed-set" class="temp-btn">Set</button>
-              <button id="btn-bed-off" class="temp-btn">Off</button>
+              <button id="btn-bed-set" data-control-only class="temp-btn">Set</button>
+              <button id="btn-bed-off" data-control-only class="temp-btn">Off</button>
             </div>
           </div>
           <div class="temp-row">
             <span>Extruder: <span id="extruder-temp">--°C / --°C</span></span>
             <div class="temp-buttons">
-              <button id="btn-extruder-set" class="temp-btn">Set</button>
-              <button id="btn-extruder-off" class="temp-btn">Off</button>
+              <button id="btn-extruder-set" data-control-only class="temp-btn">Set</button>
+              <button id="btn-extruder-off" data-control-only class="temp-btn">Off</button>
             </div>
           </div>
         </div>
@@ -218,15 +237,15 @@ const COMPONENT_TEMPLATES: Record<string, WebUIComponentTemplate> = {
             <div class="temp-row">
               <span>Bed: <span id="c5-bed-temp">--°C / --°C</span></span>
               <div class="temp-buttons">
-                <button class="temp-btn" data-c5-action="set" data-heater="bed">Set</button>
-                <button class="temp-btn" data-c5-action="off" data-heater="bed">Off</button>
+                <button class="temp-btn" data-control-only data-c5-action="set" data-heater="bed">Set</button>
+                <button class="temp-btn" data-control-only data-c5-action="off" data-heater="bed">Off</button>
               </div>
             </div>
             <div class="temp-row hidden" id="c5-chamber-row">
               <span>Chamber: <span id="c5-chamber-temp">--°C / --°C</span></span>
               <div class="temp-buttons">
-                <button class="temp-btn" data-c5-action="set" data-heater="chamber">Set</button>
-                <button class="temp-btn" data-c5-action="off" data-heater="chamber">Off</button>
+                <button class="temp-btn" data-control-only data-c5-action="set" data-heater="chamber">Set</button>
+                <button class="temp-btn" data-control-only data-c5-action="off" data-heater="chamber">Off</button>
               </div>
             </div>
           </div>
@@ -243,9 +262,9 @@ const COMPONENT_TEMPLATES: Record<string, WebUIComponentTemplate> = {
           <div class="filtration-section" id="filtration-section">
             <div class="status-title">Filtration: <span id="filtration-status">Off</span></div>
             <div class="filtration-buttons">
-              <button id="btn-external-filtration" class="filtration-btn">External</button>
-              <button id="btn-internal-filtration" class="filtration-btn">Internal</button>
-              <button id="btn-no-filtration" class="filtration-btn">Off</button>
+              <button id="btn-external-filtration" data-control-only class="filtration-btn">External</button>
+              <button id="btn-internal-filtration" data-control-only class="filtration-btn">Internal</button>
+              <button id="btn-no-filtration" data-control-only class="filtration-btn">Off</button>
             </div>
           </div>
           <div class="tvoc-info hidden" id="tvoc-info">
@@ -324,7 +343,7 @@ const COMPONENT_TEMPLATES: Record<string, WebUIComponentTemplate> = {
           </div>
           <div id="spoolman-no-spool" class="spoolman-state hidden">
             <div class="spoolman-message">No spool selected</div>
-            <button id="btn-select-spool" class="control-btn">Select Spool</button>
+            <button id="btn-select-spool" data-control-only class="control-btn">Select Spool</button>
           </div>
           <div id="spoolman-active" class="spoolman-state hidden">
             <div class="spool-info">
@@ -340,7 +359,7 @@ const COMPONENT_TEMPLATES: Record<string, WebUIComponentTemplate> = {
                 <span id="spool-remaining">--</span>
               </div>
             </div>
-            <button id="btn-change-spool" class="temp-btn">Change</button>
+            <button id="btn-change-spool" data-control-only class="temp-btn">Change</button>
           </div>
         </div>
       </div>
@@ -360,28 +379,28 @@ const COMPONENT_TEMPLATES: Record<string, WebUIComponentTemplate> = {
           </div>
           <div class="ifs-card-state ifs-card-active hidden">
             <div class="ifs-card-slots">
-              <button type="button" class="ifs-card-slot" data-slot="1">
+              <button type="button" class="ifs-card-slot" data-control-only data-slot="1">
                 <span class="ifs-card-swatch"></span>
                 <span class="ifs-card-slot-info">
                   <span class="ifs-card-slot-label">Slot 1</span>
                   <span class="ifs-card-slot-material">Empty</span>
                 </span>
               </button>
-              <button type="button" class="ifs-card-slot" data-slot="2">
+              <button type="button" class="ifs-card-slot" data-control-only data-slot="2">
                 <span class="ifs-card-swatch"></span>
                 <span class="ifs-card-slot-info">
                   <span class="ifs-card-slot-label">Slot 2</span>
                   <span class="ifs-card-slot-material">Empty</span>
                 </span>
               </button>
-              <button type="button" class="ifs-card-slot" data-slot="3">
+              <button type="button" class="ifs-card-slot" data-control-only data-slot="3">
                 <span class="ifs-card-swatch"></span>
                 <span class="ifs-card-slot-info">
                   <span class="ifs-card-slot-label">Slot 3</span>
                   <span class="ifs-card-slot-material">Empty</span>
                 </span>
               </button>
-              <button type="button" class="ifs-card-slot" data-slot="4">
+              <button type="button" class="ifs-card-slot" data-control-only data-slot="4">
                 <span class="ifs-card-swatch"></span>
                 <span class="ifs-card-slot-info">
                   <span class="ifs-card-slot-label">Slot 4</span>
@@ -397,17 +416,18 @@ const COMPONENT_TEMPLATES: Record<string, WebUIComponentTemplate> = {
 };
 
 const DEFAULT_LAYOUT_COMPONENTS: WebUIComponentLayoutMap = {
-  camera: { x: 0, y: 0, w: 6, h: 6 },
-  controls: { x: 6, y: 0, w: 6, h: 5 },
-  'model-preview': { x: 6, y: 5, w: 6, h: 2 },
-  'printer-state': { x: 0, y: 6, w: 3, h: 2 },
-  'temp-control': { x: 3, y: 6, w: 3, h: 2 },
-  'creator5-temperature': { x: 3, y: 6, w: 3, h: 4 },
-  'job-progress': { x: 6, y: 7, w: 6, h: 2 },
-  'filtration-tvoc': { x: 0, y: 8, w: 3, h: 2 },
-  'spoolman-tracker': { x: 3, y: 8, w: 3, h: 2 },
-  'job-details': { x: 6, y: 9, w: 6, h: 3 },
-  'ifs-station': { x: 0, y: 11, w: 4, h: 3 },
+  camera: { x: 0, y: 0, w: 7, h: 7 },
+  printguard: { x: 7, y: 0, w: 5, h: 5 },
+  'job-progress': { x: 7, y: 5, w: 5, h: 2 },
+  controls: { x: 0, y: 7, w: 5, h: 5 },
+  'temp-control': { x: 5, y: 7, w: 4, h: 2 },
+  'creator5-temperature': { x: 5, y: 7, w: 4, h: 4 },
+  'printer-state': { x: 9, y: 7, w: 3, h: 3 },
+  'job-details': { x: 5, y: 11, w: 7, h: 3 },
+  'model-preview': { x: 0, y: 12, w: 5, h: 3 },
+  'ifs-station': { x: 5, y: 14, w: 7, h: 3 },
+  'filtration-tvoc': { x: 0, y: 15, w: 5, h: 2 },
+  'spoolman-tracker': { x: 0, y: 17, w: 5, h: 2 },
 };
 
 const COMPONENT_IDS = Object.keys(COMPONENT_DEFINITIONS);

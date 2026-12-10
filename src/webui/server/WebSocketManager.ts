@@ -45,6 +45,7 @@ type WebSocketManagerInstance = WebSocketManager & WebSocketManagerBrand;
  */
 interface ExtendedIncomingMessage extends http.IncomingMessage {
   wsToken?: string | null;
+  wsContextId?: string | null;
 }
 
 /**
@@ -52,6 +53,7 @@ interface ExtendedIncomingMessage extends http.IncomingMessage {
  */
 interface ClientInfo {
   readonly token: string | null;
+  contextId?: string | null;
   readonly connectedAt: Date;
   lastActivity: Date; // Mutable for updates
   readonly clientId: string;
@@ -151,15 +153,17 @@ export class WebSocketManager extends EventEmitter {
     callback: (res: boolean, code?: number, message?: string) => void
   ): void {
     try {
+      const url = new URL(info.req.url || '', `http://${info.req.headers.host}`);
+      const request = info.req as ExtendedIncomingMessage;
+      if (url.searchParams.has('contextId')) {
+        request.wsContextId = url.searchParams.get('contextId')?.trim() || null;
+      }
       if (!this.authManager.isAuthenticationRequired()) {
-        const url = new URL(info.req.url || '', `http://${info.req.headers.host}`);
-        const token = url.searchParams.get('token') || null;
-        (info.req as ExtendedIncomingMessage).wsToken = token;
+        request.wsToken = url.searchParams.get('token') || null;
         callback(true);
         return;
       }
 
-      const url = new URL(info.req.url || '', `http://${info.req.headers.host}`);
       const token =
         url.searchParams.get('token') || info.req.headers.authorization?.replace('Bearer ', '');
 
@@ -175,7 +179,7 @@ export class WebSocketManager extends EventEmitter {
         return;
       }
 
-      (info.req as ExtendedIncomingMessage).wsToken = token;
+      request.wsToken = token;
       callback(true);
     } catch (error) {
       console.error('WebSocket verify client error:', error);
@@ -200,6 +204,7 @@ export class WebSocketManager extends EventEmitter {
 
     const clientInfo: ClientInfo = {
       token: token ?? null,
+      contextId: extendedReq.wsContextId,
       connectedAt: new Date(),
       lastActivity: new Date(),
       clientId,
@@ -228,7 +233,7 @@ export class WebSocketManager extends EventEmitter {
     };
     this.sendToClient(ws, authMessage);
 
-    void this.sendInitialStatus(ws);
+    this.sendCurrentStatus(ws, clientInfo);
 
     ws.on('message', (data) => this.handleMessage(ws, data));
     ws.on('close', () => this.handleDisconnect(ws));
@@ -279,7 +284,7 @@ export class WebSocketManager extends EventEmitter {
 
       const command = validation.data;
 
-      await this.handleCommand(ws, command);
+      await this.handleCommand(ws, clientInfo, command);
     } catch (error) {
       console.error('Error handling WebSocket message:', error);
       const errorMessage: WebSocketMessage = {
@@ -294,11 +299,16 @@ export class WebSocketManager extends EventEmitter {
   /**
    * Handle WebSocket command
    */
-  private async handleCommand(ws: WebSocket, command: WebSocketCommand): Promise<void> {
+  private async handleCommand(
+    ws: WebSocket,
+    client: ClientInfo,
+    command: WebSocketCommand
+  ): Promise<void> {
     try {
       switch (command.command) {
         case 'REQUEST_STATUS':
-          await this.sendCurrentStatus(ws);
+          if (command.contextId !== undefined) client.contextId = command.contextId;
+          this.sendCurrentStatus(ws, client);
           break;
 
         case 'EXECUTE_GCODE': {
@@ -306,8 +316,7 @@ export class WebSocketManager extends EventEmitter {
             throw new AppError('G-code command required', ErrorCode.VALIDATION);
           }
 
-          const contextManager = getPrinterContextManager();
-          const contextId = contextManager.getActiveContextId();
+          const contextId = this.getClientContextId(client);
 
           if (!contextId) {
             throw new AppError('No active printer context', ErrorCode.PRINTER_NOT_CONNECTED);
@@ -409,60 +418,15 @@ export class WebSocketManager extends EventEmitter {
     ws.on('close', () => clearInterval(interval));
   }
 
-  /**
-   * Send initial status to newly connected client
-   */
-  private async sendInitialStatus(ws: WebSocket): Promise<void> {
-    try {
-      const activePollingData = this.getActivePollingData();
-
-      if (activePollingData) {
-        const statusMessage: WebSocketMessage = {
-          type: 'STATUS_UPDATE',
-          timestamp: new Date().toISOString(),
-          status: this.formatPollingData(activePollingData.contextId, activePollingData.data),
-        };
-        this.sendToClient(ws, statusMessage);
-      } else {
-        // No data available yet
-        const statusMessage: WebSocketMessage = {
-          type: 'STATUS_UPDATE',
-          timestamp: new Date().toISOString(),
-          status: null,
-        };
-        this.sendToClient(ws, statusMessage);
-      }
-    } catch (error) {
-      console.error('Error sending initial status:', error);
-    }
-  }
-
-  /**
-   * Send current status to specific client
-   */
-  private async sendCurrentStatus(ws: WebSocket): Promise<void> {
-    try {
-      const activePollingData = this.getActivePollingData();
-
-      if (activePollingData) {
-        const statusMessage: WebSocketMessage = {
-          type: 'STATUS_UPDATE',
-          timestamp: new Date().toISOString(),
-          status: this.formatPollingData(activePollingData.contextId, activePollingData.data),
-        };
-        this.sendToClient(ws, statusMessage);
-      } else {
-        // No data available
-        const statusMessage: WebSocketMessage = {
-          type: 'STATUS_UPDATE',
-          timestamp: new Date().toISOString(),
-          status: null,
-        };
-        this.sendToClient(ws, statusMessage);
-      }
-    } catch (error) {
-      console.error('Error sending current status:', error);
-    }
+  private sendCurrentStatus(ws: WebSocket, client: ClientInfo): void {
+    const contextId = this.getClientContextId(client);
+    const data = contextId ? this.latestPollingDataByContext.get(contextId) : undefined;
+    this.sendToClient(ws, {
+      type: 'STATUS_UPDATE',
+      timestamp: new Date().toISOString(),
+      contextId: contextId ?? undefined,
+      status: contextId && data ? this.formatPollingData(contextId, data) : null,
+    });
   }
 
   /**
@@ -548,44 +512,15 @@ export class WebSocketManager extends EventEmitter {
    * Accepts PollingData from the polling service
    */
   public async broadcastPrinterStatus(contextId: string, data: PollingData): Promise<void> {
-    console.log(
-      `[WebSocketManager] broadcastPrinterStatus called - context: ${contextId}, running: ${this.isRunning}, clients: ${this.clients.size}, hasData: ${!!data.printerStatus}`
-    );
-
     this.latestPollingDataByContext.set(contextId, data);
+    if (!this.isRunning || this.clients.size === 0) return;
 
-    const activeContextId = this.getActiveContextId();
-
-    // Only broadcast to WebSocket clients if server is running and clients are connected
-    if (!this.isRunning || this.clients.size === 0) {
-      console.log(
-        `[WebSocketManager] Skipping broadcast - running: ${this.isRunning}, clients: ${this.clients.size}`
-      );
-      return;
-    }
-
-    if (!activeContextId || activeContextId !== contextId) {
-      console.log(
-        `[WebSocketManager] Skipping broadcast for inactive context ${contextId} (active: ${activeContextId ?? 'none'})`
-      );
-      return;
-    }
-
-    const formattedStatus = this.formatPollingData(contextId, data);
-    if (!formattedStatus) {
-      console.log('[WebSocketManager] No formatted status to broadcast');
-      return;
-    }
-
-    console.log('[WebSocketManager] Broadcasting status update to', this.clients.size, 'client(s)');
-
-    const statusMessage: WebSocketMessage = {
+    this.broadcastForContext(contextId, () => ({
       type: 'STATUS_UPDATE',
       timestamp: new Date().toISOString(),
-      status: formattedStatus,
-    };
-
-    this.broadcast(statusMessage);
+      contextId,
+      status: this.formatPollingData(contextId, data),
+    }));
   }
 
   /**
@@ -606,7 +541,7 @@ export class WebSocketManager extends EventEmitter {
       spool: event.spool,
     };
 
-    this.broadcast(spoolmanMessage);
+    this.broadcastForContext(event.contextId, () => spoolmanMessage);
   }
 
   /**
@@ -619,12 +554,12 @@ export class WebSocketManager extends EventEmitter {
       return;
     }
 
-    this.broadcast({
+    this.broadcastForContext(contextId, () => ({
       type: 'REBOOT_STATUS',
       timestamp: new Date().toISOString(),
       contextId,
       reboot: payload,
-    });
+    }));
   }
 
   /**
@@ -636,15 +571,14 @@ export class WebSocketManager extends EventEmitter {
     }
   }
 
-  /**
-   * Broadcast message to all connected clients
-   */
-  private broadcast(message: WebSocketMessage): void {
-    const messageStr = JSON.stringify(message);
-
-    for (const [ws] of this.clients) {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(messageStr);
+  private broadcastForContext(contextId: string, createMessage: () => WebSocketMessage): void {
+    let payload: string | undefined;
+    const activeContextId = this.getActiveContextId();
+    for (const [ws, client] of this.clients) {
+      const selected = client.contextId === undefined ? activeContextId : client.contextId;
+      if (selected === contextId && ws.readyState === WebSocket.OPEN) {
+        payload ??= JSON.stringify(createMessage());
+        ws.send(payload);
       }
     }
   }
@@ -678,14 +612,8 @@ export class WebSocketManager extends EventEmitter {
     return contextManager.getActiveContextId();
   }
 
-  private getActivePollingData(): { contextId: string; data: PollingData } | null {
-    const activeContextId = this.getActiveContextId();
-    if (!activeContextId) {
-      return null;
-    }
-
-    const data = this.latestPollingDataByContext.get(activeContextId);
-    return data ? { contextId: activeContextId, data } : null;
+  private getClientContextId(client: ClientInfo): string | null {
+    return client.contextId === undefined ? this.getActiveContextId() : client.contextId;
   }
 
   /**

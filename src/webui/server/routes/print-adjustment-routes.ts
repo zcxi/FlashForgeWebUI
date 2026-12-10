@@ -6,6 +6,7 @@ import type { Router } from 'express';
 import { mapPrinterState } from '../../../services/PrinterDataTransformer';
 import { type PrintAdjustment, readPrintAdjustment } from '../../static/shared/print-adjustments';
 import type { AuthenticatedRequest } from '../auth-middleware';
+import { readCreator5Detail as readDetail } from './creator5-detail';
 import {
   type ExpectedJob,
   isExpectedJobFresh,
@@ -52,22 +53,6 @@ function controlArguments(adjustment: PrintAdjustment) {
     chamberFan: PRESERVE,
     coolingFan: PRESERVE,
   };
-}
-
-async function readDetail(
-  client: FiveMClient,
-  timeout = HTTP_TIMEOUT_MS
-): Promise<FFPrinterDetail | null> {
-  try {
-    const { data } = await client.httpClient.post<{ code: number; detail?: FFPrinterDetail }>(
-      client.getEndpoint('/detail'),
-      { serialNumber: client.serialNumber, checkCode: client.checkCode },
-      { timeout }
-    );
-    return data?.code === 0 ? (data.detail ?? null) : null;
-  } catch {
-    return null;
-  }
 }
 
 async function dispatchAdjustment(

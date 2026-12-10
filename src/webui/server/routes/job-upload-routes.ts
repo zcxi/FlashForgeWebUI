@@ -19,13 +19,14 @@
 
 import type { AD5XMaterialMapping } from '@ghosttypes/ff-api';
 import { type ParseResult, parseSlicerFile } from '@parallel-7/slicer-meta';
-import express, { type Response, type Router } from 'express';
+import express, { type ErrorRequestHandler, type Response, type Router } from 'express';
 import { toAppError } from '../../../utils/error.utils';
 import {
   createValidationError,
   JobUploadCancelRequestSchema,
   JobUploadStartRequestSchema,
 } from '../../schemas/web-api.schemas';
+import { MAX_UPLOAD_BYTES, UPLOAD_SIZE_ERROR } from '../../static/shared/upload-limit';
 import type {
   JobUploadStageResponse,
   JobUploadStartResponse,
@@ -39,16 +40,18 @@ import { discardStagedUpload, getStagedUpload, isAllowedJobFileName, stageUpload
 import { armUploadedJob, clearTrackedJob, toolIdForFilament } from '../../../services/job-tracking';
 import { type RouteDependencies, resolveContext, sendErrorResponse } from './route-helpers';
 
-/**
- * Largest job file accepted in one request. Sliced 3MFs with dense thumbnails and
- * multi-plate data routinely reach a few hundred megabytes.
- */
-const MAX_UPLOAD_BYTES = 512 * 1024 * 1024;
-
 export function registerJobUploadRoutes(router: Router, deps: RouteDependencies): void {
+  const uploadSizeError: ErrorRequestHandler = (error, _req, res, next) => {
+    if (error.type === 'entity.too.large') {
+      sendErrorResponse<JobUploadStageResponse>(res, 413, UPLOAD_SIZE_ERROR);
+      return;
+    }
+    next(error);
+  };
   router.post(
     '/jobs/upload/stage',
     express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES }),
+    uploadSizeError,
     async (req: AuthenticatedRequest, res: Response) => {
       await handleStageRequest(req, res, deps);
     }
@@ -114,7 +117,7 @@ async function handleStageRequest(
       return sendErrorResponse<JobUploadStageResponse>(res, 400, 'This printer only supports 3MF files.');
     }
 
-    const staged = await stageUpload(fileName, body);
+    const staged = await stageUpload(contextResult.contextId, fileName, body);
     uploadId = staged.id;
 
     const parsed = await parseSlicerFile(staged.filePath);
@@ -166,6 +169,13 @@ async function handleStartRequest(
         res,
         410,
         'The staged file is no longer available. Select the file again.'
+      );
+    }
+    if (staged.contextId !== contextResult.contextId) {
+      return sendErrorResponse<JobUploadStartResponse>(
+        res,
+        409,
+        'This file was staged for a different printer. Select the file again.'
       );
     }
 

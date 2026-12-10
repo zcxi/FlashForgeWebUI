@@ -13,6 +13,7 @@ import {
   DEFAULT_SETTINGS,
   gridManager,
   isGridInitialized,
+  setCurrentContextId,
   setCurrentPrinterSerial,
   state,
   updateCurrentSettings,
@@ -135,6 +136,10 @@ export async function logout(): Promise<void> {
   teardownCameraStreamElements();
 
   setCurrentPrinterSerial(null);
+  setCurrentContextId(null);
+  state.printerFeatures = null;
+  state.spoolmanConfig = null;
+  state.activeSpool = null;
   updateCurrentSettings({ ...DEFAULT_SETTINGS });
   contextById.clear();
   if (isGridInitialized()) {

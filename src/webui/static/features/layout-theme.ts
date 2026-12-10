@@ -32,8 +32,12 @@ import { apiRequest, apiRequestWithMetadata } from '../core/Transport.js';
 import type { WebUIComponentLayout, WebUIGridLayout } from '../grid/types.js';
 import { componentRegistry } from '../grid/WebUIComponentRegistry.js';
 import { $, showToast } from '../shared/dom.js';
+import { DEFAULT_WEBUI_THEME as DEFAULT_THEME_COLORS, type ThemeColors } from '../shared/theme.js';
 import { updateEditModeToggle } from '../ui/header.js';
 import { initializeCamera } from './camera.js';
+
+const GRID_COLUMNS = 12;
+const PANEL_SETTINGS_VERSION = 1;
 
 export interface LayoutUiHooks {
   onConnectionStatusUpdate?: (connected: boolean) => void;
@@ -67,11 +71,17 @@ export function setupLayoutEventHandlers(): void {
       '#settings-modal input[type="checkbox"][data-component-id]'
     );
     const visibleComponents = Array.from(checkboxes)
-      .filter((checkbox) => checkbox.checked && !checkbox.disabled)
+      .filter((checkbox) =>
+        checkbox.disabled
+          ? getCurrentSettings().visibleComponents.includes(checkbox.dataset.componentId ?? '')
+          : checkbox.checked
+      )
       .map((checkbox) => checkbox.dataset.componentId ?? '')
       .filter((componentId): componentId is string => componentId.length > 0);
 
-    const editMode = modalEditToggle?.checked ?? false;
+    const editMode = isMobileViewport()
+      ? getCurrentSettings().editMode
+      : (modalEditToggle?.checked ?? false);
 
     const updatedSettings: WebUISettings = {
       visibleComponents:
@@ -136,6 +146,9 @@ export function setupViewportListener(): void {
     clearTimeout(resizeTimeout);
     resizeTimeout = window.setTimeout(handleViewportChange, 250);
   });
+  window.addEventListener('pagehide', () => {
+    if (gridManager.isEditing()) saveCurrentLayoutSnapshot();
+  });
 }
 
 export const MOBILE_BREAKPOINT = 768;
@@ -164,7 +177,7 @@ export function ensureGridInitialized(): void {
   }
 
   gridManager.initialize({
-    column: 12,
+    column: GRID_COLUMNS,
     cellHeight: 80,
     margin: 8,
     staticGrid: true,
@@ -225,6 +238,10 @@ export function ensureCompleteLayout(baseLayout: WebUIGridLayout | null): WebUIG
     );
   }
 
+  if (baseLayout && !baseLayout.components.printguard && normalizedComponents.printguard) {
+    placeNewPrintGuard(normalizedComponents);
+  }
+
   const hidden = (incoming.hiddenComponents ?? []).filter((componentId) =>
     ALL_COMPONENT_IDS.includes(componentId)
   );
@@ -234,6 +251,39 @@ export function ensureCompleteLayout(baseLayout: WebUIGridLayout | null): WebUIG
     components: normalizedComponents,
     hiddenComponents: hidden.length > 0 ? hidden : undefined,
   };
+}
+
+function placeNewPrintGuard(components: WebUIGridLayout['components']): void {
+  const camera = components.camera;
+  const card = components.printguard;
+  if (!camera || !card) return;
+  const occupied = Object.entries(components).flatMap(([id, item]) =>
+    id !== 'printguard' && item ? [item] : []
+  );
+  const options = [
+    { x: camera.x + camera.w, y: camera.y },
+    { x: camera.x - card.w, y: camera.y },
+    { x: Math.min(camera.x, GRID_COLUMNS - card.w), y: camera.y + camera.h },
+  ];
+  const position = options.find(
+    ({ x, y }) =>
+      x >= 0 &&
+      x + card.w <= GRID_COLUMNS &&
+      occupied.every(
+        (item) =>
+          x + card.w <= item.x ||
+          item.x + item.w <= x ||
+          y + card.h <= item.y ||
+          item.y + item.h <= y
+      )
+  );
+  Object.assign(
+    card,
+    position ?? {
+      x: Math.min(camera.x, GRID_COLUMNS - card.w),
+      y: Math.max(0, ...occupied.map((item) => item.y + item.h)),
+    }
+  );
 }
 
 export function sanitizeLayoutConfig(
@@ -285,7 +335,9 @@ export function sanitizeLayoutConfig(
 }
 
 export function loadSettingsForSerial(serialNumber: string | null): WebUISettings {
-  const stored = layoutPersistence.loadSettings(serialNumber) as Partial<WebUISettings> | null;
+  const stored = layoutPersistence.loadSettings(serialNumber) as
+    | (Partial<WebUISettings> & { version?: number })
+    | null;
   if (!stored) {
     return { ...DEFAULT_SETTINGS };
   }
@@ -301,10 +353,23 @@ export function loadSettingsForSerial(serialNumber: string | null): WebUISetting
     visibleComponents.push(...DEFAULT_SETTINGS.visibleComponents);
   }
 
-  return {
+  const needsMigration =
+    Array.isArray(stored.visibleComponents) && stored.version !== PANEL_SETTINGS_VERSION;
+  if (
+    needsMigration &&
+    visibleComponents.includes('camera') &&
+    !visibleComponents.includes('printguard')
+  ) {
+    visibleComponents.push('printguard');
+  }
+  const settings = {
     visibleComponents,
     editMode: stored.editMode === true,
   };
+  if (serialNumber && needsMigration) {
+    layoutPersistence.saveSettings(serialNumber, { ...settings, version: PANEL_SETTINGS_VERSION });
+  }
+  return settings;
 }
 
 export function persistSettings(): void {
@@ -312,7 +377,21 @@ export function persistSettings(): void {
   if (!serial) {
     return;
   }
-  layoutPersistence.saveSettings(serial, getCurrentSettings());
+  layoutPersistence.saveSettings(serial, {
+    ...getCurrentSettings(),
+    version: PANEL_SETTINGS_VERSION,
+  });
+}
+
+export function updatePrintGuardAvailability(available: boolean): void {
+  if (state.printGuardAvailable === available) return;
+  state.printGuardAvailable = available;
+  const show = available && getCurrentSettings().visibleComponents.includes('printguard');
+  const manager = isMobileViewport() ? mobileLayoutManager : gridManager;
+  if (show) manager.showComponent('printguard');
+  else manager.hideComponent('printguard');
+  const checkbox = $('toggle-printguard') as HTMLInputElement | null;
+  if (checkbox) updatePanelVisibilityOption(checkbox, available, show);
 }
 
 export function applySettings(settings: WebUISettings): void {
@@ -347,6 +426,7 @@ export function applySettings(settings: WebUISettings): void {
     if (settings.editMode) {
       gridManager.enableEdit();
     } else {
+      if (gridManager.isEditing()) saveCurrentLayoutSnapshot();
       gridManager.disableEdit();
     }
   }
@@ -359,6 +439,11 @@ export function refreshSettingsUI(settings: WebUISettings): void {
   const printerLimits = $('creator5-http-limits');
   if (printerLimits) printerLimits.hidden = state.printerFeatures?.hasMultiTool !== true;
 
+  const layoutCustomization = $('layout-customization-settings');
+  if (layoutCustomization) layoutCustomization.hidden = isMobileViewport();
+  const editModeToggle = $('toggle-edit-mode') as HTMLInputElement | null;
+  if (editModeToggle) editModeToggle.checked = settings.editMode;
+
   const checkboxes = document.querySelectorAll<HTMLInputElement>(
     '#settings-modal input[type="checkbox"][data-component-id]'
   );
@@ -370,11 +455,21 @@ export function refreshSettingsUI(settings: WebUISettings): void {
     }
 
     const supported = isComponentSupported(componentId, state.printerFeatures ?? null);
-    checkbox.checked = settings.visibleComponents.includes(componentId) && supported;
-    checkbox.disabled = !supported;
+    updatePanelVisibilityOption(checkbox, supported, settings.visibleComponents.includes(componentId));
   });
 
   updateEditModeToggle(settings.editMode);
+}
+
+function updatePanelVisibilityOption(
+  checkbox: HTMLInputElement,
+  supported: boolean,
+  checked: boolean
+): void {
+  checkbox.disabled = !supported;
+  checkbox.checked = supported && checked;
+  const label = checkbox.closest('label');
+  if (label) label.hidden = !supported;
 }
 
 export function handleLayoutChange(layout: WebUIGridLayout): void {
@@ -394,7 +489,7 @@ export function saveCurrentLayoutSnapshot(): void {
     return;
   }
   const snapshot = gridManager.serialize();
-  layoutPersistence.save(snapshot, serial);
+  layoutPersistence.saveNow(snapshot, serial);
 }
 
 export function loadLayoutForCurrentPrinter(): void {
@@ -478,30 +573,26 @@ export function isComponentSupported(
   componentId: string,
   features: PrinterFeatures | null
 ): boolean {
-  if (!features) {
-    return true;
-  }
+  if (componentId === 'printguard') return state.printGuardAvailable;
+  if (componentId === 'spoolman-tracker') return isSpoolmanAvailableForCurrentContext();
+  if (componentId === 'camera') return features?.hasCamera !== false;
 
   if (componentId === 'filtration-tvoc') {
-    return features.hasFiltration;
+    return Boolean(features?.hasFiltration);
   }
 
   // The single-nozzle temperature card and the multi-tool (Creator 5) card are
   // mutually exclusive — pick one based on the printer's tool configuration.
   if (componentId === 'temp-control') {
-    return !features.hasMultiTool;
+    return !features?.hasMultiTool;
   }
 
   if (componentId === 'creator5-temperature') {
-    return Boolean(features.hasMultiTool);
-  }
-
-  if (componentId === 'spoolman-tracker') {
-    return isSpoolmanAvailableForCurrentContext();
+    return Boolean(features?.hasMultiTool);
   }
 
   if (componentId === 'ifs-station') {
-    return Boolean(features.hasMaterialStation);
+    return Boolean(features?.hasMaterialStation);
   }
 
   return true;
@@ -517,11 +608,6 @@ export function shouldComponentBeVisible(
   }
   return isComponentSupported(componentId, features);
 }
-
-// Cards are not auto-revealed when their feature becomes available. They are
-// feature-gated in the panel-visibility picker (see isComponentSupported): when
-// the feature is present the card's toggle becomes enabled and the user adds and
-// positions it themselves, matching the desktop FlashForgeUI behaviour.
 
 export async function loadWebUITheme(): Promise<void> {
   try {
@@ -543,14 +629,6 @@ export async function loadWebUITheme(): Promise<void> {
   applyDefaultTheme();
 }
 
-interface ThemeColors {
-  primary: string;
-  secondary: string;
-  background: string;
-  surface: string;
-  text: string;
-}
-
 export function applyWebUITheme(theme: ThemeColors): void {
   const root = document.documentElement;
 
@@ -559,11 +637,26 @@ export function applyWebUITheme(theme: ThemeColors): void {
   root.style.setProperty('--theme-background', theme.background);
   root.style.setProperty('--theme-surface', theme.surface);
   root.style.setProperty('--theme-text', theme.text);
+  const luminance = relativeLuminance(theme.primary);
+  root.style.setProperty('--text-on-accent', luminance > 0.18 ? '#131f33' : '#ffffff');
+  const scheme = relativeLuminance(theme.background) > 0.25 ? 'light' : 'dark';
+  root.style.colorScheme = scheme;
+  root.dataset.colorScheme = scheme;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.background);
 
   const primaryHover = lightenColor(theme.primary, 15);
   const secondaryHover = lightenColor(theme.secondary, 15);
   root.style.setProperty('--theme-primary-hover', primaryHover);
   root.style.setProperty('--theme-secondary-hover', secondaryHover);
+}
+
+function relativeLuminance(hex: string): number {
+  const value = Number.parseInt(hex.slice(1), 16);
+  const channel = (shift: number): number => {
+    const normalized = ((value >> shift) & 0xff) / 255;
+    return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0);
 }
 
 export function lightenColor(hex: string, percent: number): string {
@@ -619,14 +712,6 @@ export async function handleApplyWebUITheme(): Promise<void> {
     showToast('Error applying theme', 'error');
   }
 }
-
-const DEFAULT_THEME_COLORS: ThemeColors = {
-  primary: '#4285f4',
-  secondary: '#357abd',
-  background: '#121212',
-  surface: '#1e1e1e',
-  text: '#e0e0e0',
-};
 
 export function applyDefaultTheme(): void {
   applyWebUITheme(DEFAULT_THEME_COLORS);

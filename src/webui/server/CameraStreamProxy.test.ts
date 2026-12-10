@@ -162,7 +162,10 @@ describe('CameraStreamProxy', () => {
     await expectUpgradeRejection(`ws://127.0.0.1:${proxyPort}/api/camera/ws?src=cam`, 401);
 
     mockVerifyToken.mockReturnValue(false);
-    await expectUpgradeRejection(`ws://127.0.0.1:${proxyPort}/api/camera/ws?src=cam&token=bad`, 401);
+    await expectUpgradeRejection(
+      `ws://127.0.0.1:${proxyPort}/api/camera/ws?src=cam&token=bad`,
+      401
+    );
     expect(mockVerifyToken).toHaveBeenCalledWith('bad');
     expect(backend.connections).toHaveLength(0);
   });
@@ -217,5 +220,44 @@ describe('CameraStreamProxy', () => {
     expect(client.readyState === WebSocket.CLOSING || client.readyState === WebSocket.CLOSED).toBe(
       true
     );
+  });
+
+  it('terminates a stream when the viewer is no longer draining frames', async () => {
+    const client = await connectClient('?src=cam&token=good');
+    const sender = await waitFor(() => backend.connections[0]);
+    const viewerBuffer = jest
+      .spyOn(WebSocket.prototype, 'bufferedAmount', 'get')
+      .mockReturnValue(16 * 1024 * 1024);
+    try {
+      const clientClosed = new Promise<void>((resolve) => client.once('close', () => resolve()));
+      const backendClosed = new Promise<void>((resolve) => sender.once('close', () => resolve()));
+      sender.send(Buffer.from([1]));
+      await Promise.all([clientClosed, backendClosed]);
+    } finally {
+      viewerBuffer.mockRestore();
+    }
+  });
+
+  it('closes the bridge when requests queue up while the upstream handshake is stalled', async () => {
+    const waitingBackend = http.createServer();
+    let pendingSocket: Parameters<CameraStreamProxy['handleUpgrade']>[1] | undefined;
+    waitingBackend.on('upgrade', (_req, socket) => {
+      pendingSocket = socket;
+      socket.resume();
+    });
+    await new Promise<void>((resolve) => waitingBackend.listen(0, '127.0.0.1', resolve));
+    mockGo2rtcPort = (waitingBackend.address() as AddressInfo).port;
+    try {
+      const client = await connectClient('?src=cam&token=good');
+      await waitFor(() => pendingSocket);
+      const closed = new Promise<void>((resolve) => client.once('close', () => resolve()));
+      client.send(Buffer.alloc(128 * 1024));
+      client.send(Buffer.alloc(128 * 1024));
+      client.send(Buffer.alloc(1));
+      await closed;
+    } finally {
+      pendingSocket?.destroy();
+      await new Promise<void>((resolve) => waitingBackend.close(() => resolve()));
+    }
   });
 });

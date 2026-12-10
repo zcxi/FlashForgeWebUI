@@ -203,8 +203,8 @@ export function updateCreator5TemperatureCard(status: PrinterStatus | null): voi
         <div class="temp-row">
           <span>T${i + 1}: <span class="c5-tool-reading" data-tool-reading="${i}">--°C / --°C</span></span>
           <div class="temp-buttons">
-            <button class="temp-btn" data-c5-action="set" data-heater="tool" data-tool="${i}">Set</button>
-            <button class="temp-btn" data-c5-action="off" data-heater="tool" data-tool="${i}">Off</button>
+            <button class="temp-btn" data-control-only data-c5-action="set" data-heater="tool" data-tool="${i}">Set</button>
+            <button class="temp-btn" data-control-only data-c5-action="off" data-heater="tool" data-tool="${i}">Off</button>
           </div>
         </div>`
         )

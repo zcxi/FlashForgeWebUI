@@ -21,6 +21,7 @@
  */
 
 import { getCurrentSettings, state, updateCurrentSettings } from './core/AppState.js';
+import { setupPrinterMode } from './core/PrinterMode.js';
 import {
   connectWebSocket,
   onConnectionChange,
@@ -38,7 +39,6 @@ import {
   applyUrlPrinterSelection,
   fetchPrinterContexts,
   getCurrentContextId,
-  initializeContextSwitching,
   setupContextEventHandlers,
 } from './features/context-switching.js';
 import {
@@ -67,7 +67,7 @@ import {
 import { refreshCalibrationButton, setupCalibration } from './features/calibration.js';
 import { refreshFileManagerButton, setupFileManager } from './features/file-manager.js';
 import { refreshIfsStationCard, setupIfsStationCard } from './features/ifs-station.js';
-import { setupJobUpload } from './features/job-upload.js';
+import { closeJobUploadModal, setupJobUpload } from './features/job-upload.js';
 import {
   renderPrintAdjustments,
   setupPrintAdjustments,
@@ -80,7 +80,7 @@ import { initializeDiscovery } from './features/printer-discovery.js';
 import { loadSpoolmanConfig, setupSpoolmanHandlers } from './features/spoolman.js';
 import { $, hideElement, showElement } from './shared/dom.js';
 import { initializeLucideIcons } from './shared/icons.js';
-import { type DialogHandlers, setupDialogEventHandlers } from './ui/dialogs.js';
+import { closePrinterDialogs, type DialogHandlers, setupDialogEventHandlers } from './ui/dialogs.js';
 import { setupHeaderEventHandlers } from './ui/header.js';
 import {
   updateConnectionStatus,
@@ -516,9 +516,15 @@ onSpoolmanUpdate((contextId, spool) => {
 // EVENT HANDLERS
 // ============================================================================
 
+function resetPrinterDialogs(): void {
+  closeJobUploadModal();
+  closePrinterDialogs();
+}
+
 async function initialize(): Promise<void> {
   console.log('Initializing Web UI...');
   initializeLucideIcons();
+  setupPrinterMode();
 
   setupLayoutEventHandlers();
   setupHeaderEventHandlers({
@@ -565,11 +571,19 @@ async function initialize(): Promise<void> {
   });
 
   const contextHandlers = {
-    onContextSwitched: async () => {
-      void refreshPrintGuard();
+    onContextChanging: () => {
+      trackJobTelemetry(null);
+      trackPrintAdjustmentTelemetry(null);
+      updatePrinterStatus(null);
+      resetPrinterDialogs();
+      resetPrintGuard();
+    },
+    onContextSwitched: async (contextId: string) => {
       await loadPrinterFeatures();
+      if (getCurrentContextId() !== contextId) return;
       renderPrintAdjustments();
       await loadSpoolmanConfig();
+      if (getCurrentContextId() !== contextId) return;
       initializeCamera();
       void refreshFileManagerButton();
       void refreshCalibrationButton();
@@ -583,10 +597,12 @@ async function initialize(): Promise<void> {
       await loadWebUITheme();
       await handlePostLoginTasks();
     },
-    onLogout: resetPrintGuard,
+    onLogout: () => {
+      resetPrinterDialogs();
+      resetPrintGuard();
+    },
   });
 
-  initializeContextSwitching(contextHandlers);
   setupContextEventHandlers(contextHandlers);
 
   initializeLayout({
@@ -622,12 +638,11 @@ async function initialize(): Promise<void> {
 }
 
 async function handlePostLoginTasks(): Promise<void> {
-  connectWebSocket();
-
   try {
-    await loadPrinterFeatures();
     await fetchPrinterContexts();
     await applyUrlPrinterSelection();
+    await loadPrinterFeatures();
+    connectWebSocket();
     await loadSpoolmanConfig();
 
     initializeCamera();

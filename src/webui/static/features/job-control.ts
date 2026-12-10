@@ -15,7 +15,7 @@ import type {
   PrintJobStartResponse,
   SpoolAssignment,
 } from '../app.js';
-import { getCurrentSettings, state } from '../core/AppState.js';
+import { getCurrentContextId, getCurrentSettings, state } from '../core/AppState.js';
 import { apiRequest, sendCommand } from '../core/Transport.js';
 import { $, hideElement, showToast } from '../shared/dom.js';
 import { isAD5XJobFile, isMultiColorJobFile } from '../shared/formatting.js';
@@ -62,9 +62,10 @@ export async function loadPrinterFeatures(): Promise<void> {
   }
 
   try {
+    const contextId = getCurrentContextId();
     const result = await apiRequest<PrinterFeaturesResponse>('/api/printer/features');
 
-    if (result.success && result.features) {
+    if (contextId === getCurrentContextId() && result.success && result.features) {
       state.printerFeatures = result.features;
       updateFeatureVisibility();
 

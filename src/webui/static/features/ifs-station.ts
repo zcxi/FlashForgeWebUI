@@ -33,6 +33,7 @@ import { openSpoolPicker } from './spoolman.js';
 let cardHandlersRegistered = false;
 /** Latest material-station status, used to seed the editor when a slot is clicked. */
 let latestStation: MaterialStationStatus | null = null;
+let stationContextId: string | null = null;
 
 function getRawSpoolColor(spool: SpoolSummary): string | null {
   if (spool.rawColorHex) {
@@ -139,12 +140,16 @@ export async function refreshIfsStationCard(): Promise<void> {
     return;
   }
 
+  const contextId = getCurrentContextId();
   const status = await fetchMaterialStationStatus();
+  if (!state.isConnected || contextId !== getCurrentContextId()) return;
+  stationContextId = contextId;
   latestStation = status;
   renderIfsCard(status);
 }
 
 function handleSlotClick(slotNumber: number): void {
+  if (!stationContextId || stationContextId !== getCurrentContextId()) return;
   const existing = latestStation?.slots.find((s) => s.slotId + 1 === slotNumber);
   const slot: MaterialSlotInfo = existing ?? {
     slotId: slotNumber - 1,
@@ -152,7 +157,7 @@ function handleSlotClick(slotNumber: number): void {
     materialType: null,
     materialColor: null,
   };
-  openSlotEditor(slot);
+  openSlotEditor(slot, stationContextId);
 }
 
 /**
@@ -191,7 +196,7 @@ export function setupIfsStationCard(): void {
  * "Set from Spoolman" shortcut that pre-fills the selections (snapped to the
  * palette) for review before applying. Works without Spoolman.
  */
-function openSlotEditor(slot: MaterialSlotInfo): void {
+function openSlotEditor(slot: MaterialSlotInfo, contextId: string): void {
   const displaySlotId = slot.slotId + 1;
 
   const palette = getPaletteForModel(latestStation?.printerModelType);
@@ -316,8 +321,13 @@ function openSlotEditor(slot: MaterialSlotInfo): void {
   });
 
   applyBtn.addEventListener('click', () => {
+    if (contextId !== getCurrentContextId()) {
+      close();
+      showToast('The selected printer changed. Open the slot again.', 'error');
+      return;
+    }
     if (selectedHex) {
-      void applyManualSlot(displaySlotId, selectedMaterial, selectedHex, () => {
+      void applyManualSlot(contextId, displaySlotId, selectedMaterial, selectedHex, () => {
         close();
       });
     }
@@ -331,6 +341,7 @@ function openSlotEditor(slot: MaterialSlotInfo): void {
  * slot-config route, then refresh the card.
  */
 async function applyManualSlot(
+  contextId: string,
   displaySlotId: number,
   material: string,
   colorHex: string,
@@ -341,7 +352,7 @@ async function applyManualSlot(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contextId: getCurrentContextId(),
+        contextId,
         slot: displaySlotId,
         materialName: material,
         colorHex,

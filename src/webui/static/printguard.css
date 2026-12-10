@@ -1,29 +1,139 @@
 .printguard-panel {
-  flex: 0 0 auto;
-  border-top: 1px solid var(--border-color);
-  padding: 0.5rem 0.75rem;
-  font-size: 0.8125rem;
-  line-height: 1.4;
+  gap: 8px;
 }
 
 .printguard-panel p {
-  margin: 0.15rem 0 0;
+  margin: 0;
   overflow-wrap: anywhere;
 }
 
-.printguard-panel [data-printguard='policy'],
-.printguard-panel [data-printguard='sample'] {
-  color: var(--text-color-muted);
+.printguard-status,
+.printguard-reading,
+.printguard-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-.printguard-panel [data-printguard='evidence'] {
-  color: inherit;
-  background: transparent;
-  border: 0;
-  padding: 0.25rem 0;
-  text-decoration: underline;
+.printguard-status,
+.printguard-reading {
+  justify-content: space-between;
+}
+
+.printguard-status,
+.printguard-actions {
+  flex-wrap: wrap;
+}
+
+.printguard-status [data-printguard="state"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+}
+
+.printguard-status [data-printguard="state"]::before {
+  content: "";
+  flex: 0 0 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-color-muted);
+}
+
+.printguard-panel[data-monitor="scoring"] [data-printguard="state"]::before {
+  background: var(--success-color);
+}
+
+.printguard-panel:is(
+    [data-monitor="camera-unavailable"],
+    [data-monitor="cancel-check"],
+    [data-monitor="stale"]
+  )
+  [data-printguard="state"]::before {
+  background: var(--warning-color);
+}
+
+.printguard-status [data-printguard="policy"] {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--accent-surface);
+  color: var(--text-color);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.printguard-reading {
+  padding: 8px 11px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--card-bg-hover);
+  color: var(--text-color);
+}
+
+.printguard-reading strong {
+  display: block;
+  font-size: 1.75rem;
+  font-weight: 720;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.printguard-label,
+.printguard-reading-meta {
+  color: var(--text-color-muted);
+  font-size: 0.75rem;
+}
+
+.printguard-reading-meta {
+  display: grid;
+  gap: 2px;
+  text-align: right;
+}
+
+.printguard-panel [data-printguard="history"] {
+  border-bottom: 1px solid var(--border-color);
+}
+
+.printguard-panel [data-printguard="history"] summary {
+  padding: 1px 0 6px;
   cursor: pointer;
-  font: inherit;
+  color: var(--text-color);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.printguard-panel [data-printguard="samples"] {
+  list-style: none;
+  padding: 0 0 4px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.75rem;
+}
+
+.printguard-panel [data-printguard="samples"] li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 2px 0;
+}
+
+.printguard-panel [data-printguard="samples"] li + li {
+  border-top: 1px solid var(--border-color);
+}
+
+.printguard-panel [data-printguard="samples"] li > span {
+  color: var(--text-color);
+  font-weight: 650;
+}
+
+.printguard-actions .secondary-btn {
+  min-height: 32px;
+  padding: 4px 9px;
+}
+
+.printguard-panel [data-printguard="action-error"] {
+  color: var(--error-color);
 }
 
 #printguard-evidence {
@@ -32,13 +142,13 @@
   margin: auto;
   padding: 1rem;
   border: 1px solid var(--border-color);
-  border-radius: 0.5rem;
+  border-radius: 0.8rem;
   color: var(--text-color);
-  background: var(--dark-bg);
+  background: var(--card-bg);
 }
 
 #printguard-evidence::backdrop {
-  background: rgb(0 0 0 / 65%);
+  background: rgb(17 29 47 / 48%);
 }
 
 #printguard-evidence form {
@@ -46,11 +156,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-}
-
-#printguard-evidence h2 {
-  margin: 0;
-  font-size: 1rem;
 }
 
 #printguard-evidence img {

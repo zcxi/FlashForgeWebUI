@@ -37,6 +37,7 @@ const STAGE_DIR = join(tmpdir(), 'flashforge-webui-uploads');
 
 export interface StagedUpload {
   readonly id: string;
+  readonly contextId: string;
   readonly filePath: string;
   readonly fileName: string;
   readonly size: number;
@@ -111,7 +112,7 @@ async function cleanOrphansOnce(): Promise<void> {
  * verbatim — the printer stores the file under the name we send it, and the
  * desktop path preserves the user's filename exactly.
  */
-export async function stageUpload(fileName: string, data: Buffer): Promise<StagedUpload> {
+export async function stageUpload(contextId: string, fileName: string, data: Buffer): Promise<StagedUpload> {
   if (!isAllowedJobFileName(fileName)) {
     throw new Error('Unsupported job file name');
   }
@@ -137,6 +138,7 @@ export async function stageUpload(fileName: string, data: Buffer): Promise<Stage
 
   const entry: StagedUpload = {
     id,
+    contextId,
     filePath,
     fileName,
     size: data.byteLength,

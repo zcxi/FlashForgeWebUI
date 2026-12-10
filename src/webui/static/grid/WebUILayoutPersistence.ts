@@ -40,6 +40,14 @@ export class WebUILayoutPersistence {
     this.pendingSaveTimers.set(key, timer);
   }
 
+  public saveNow(layout: WebUIGridLayout, serialNumber: string): void {
+    if (!serialNumber) return;
+    const key = buildLayoutKey(serialNumber);
+    window.clearTimeout(this.pendingSaveTimers.get(key));
+    this.pendingSaveTimers.delete(key);
+    this.performSave(key, layout);
+  }
+
   public load(serialNumber: string | null | undefined): WebUIGridLayout | null {
     if (!serialNumber) {
       return this.cloneLayout(DEFAULT_LAYOUT);

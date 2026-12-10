@@ -197,21 +197,48 @@ export class VideoRTC extends HTMLElement {
    * document-connected element.
    */
   connectedCallback() {
+    if (!this.video) this.oninit();
+
+    if (!this.background && !this.visibilityListeners) {
+      this.visibilityListeners = new AbortController();
+      if ('hidden' in document && this.visibilityCheck) {
+        document.addEventListener(
+          'visibilitychange',
+          () => {
+            if (document.hidden) this.scheduleDisconnect();
+            else this.resume();
+          },
+          { signal: this.visibilityListeners.signal }
+        );
+      }
+      if ('IntersectionObserver' in window && this.visibilityThreshold) {
+        this.visibilityObserver = new IntersectionObserver(
+          ([entry]) => {
+            if (entry.isIntersecting) this.resume();
+            else this.scheduleDisconnect();
+          },
+          { threshold: this.visibilityThreshold }
+        );
+        this.visibilityObserver.observe(this);
+      }
+    }
+
+    this.resume();
+  }
+
+  resume() {
+    if (!this.isConnected || (!this.background && this.visibilityCheck && document.hidden)) return;
     if (this.disconnectTID) {
       clearTimeout(this.disconnectTID);
       this.disconnectTID = 0;
     }
 
     // because video autopause on disconnected from DOM
-    if (this.video) {
-      const seek = this.video.seekable;
-      if (seek.length > 0) {
-        this.video.currentTime = seek.end(seek.length - 1);
-      }
-      this.play();
-    } else {
-      this.oninit();
+    const seek = this.video.seekable;
+    if (seek.length > 0) {
+      this.video.currentTime = seek.end(seek.length - 1);
     }
+    if (this.video.srcObject || this.video.getAttribute('src')) this.play();
 
     this.onconnect();
   }
@@ -221,6 +248,14 @@ export class VideoRTC extends HTMLElement {
    * document's DOM.
    */
   disconnectedCallback() {
+    this.visibilityListeners?.abort();
+    this.visibilityListeners = null;
+    this.visibilityObserver?.disconnect();
+    this.visibilityObserver = null;
+    this.scheduleDisconnect();
+  }
+
+  scheduleDisconnect() {
     if (this.background || this.disconnectTID) return;
     if (this.wsState === WebSocket.CLOSED && this.pcState === WebSocket.CLOSED) return;
 
@@ -264,33 +299,6 @@ export class VideoRTC extends HTMLElement {
       this.CODECS.splice(this.CODECS.indexOf(skip));
     }
 
-    if (this.background) return;
-
-    if ('hidden' in document && this.visibilityCheck) {
-      document.addEventListener('visibilitychange', () => {
-        if (document.hidden) {
-          this.disconnectedCallback();
-        } else if (this.isConnected) {
-          this.connectedCallback();
-        }
-      });
-    }
-
-    if ('IntersectionObserver' in window && this.visibilityThreshold) {
-      const observer = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (!entry.isIntersecting) {
-              this.disconnectedCallback();
-            } else if (this.isConnected) {
-              this.connectedCallback();
-            }
-          });
-        },
-        { threshold: this.visibilityThreshold }
-      );
-      observer.observe(this);
-    }
   }
 
   /**
@@ -305,15 +313,22 @@ export class VideoRTC extends HTMLElement {
 
     this.connectTS = Date.now();
 
-    this.ws = new WebSocket(this.wsURL);
-    this.ws.binaryType = 'arraybuffer';
-    this.ws.addEventListener('open', () => this.onopen());
-    this.ws.addEventListener('close', () => this.onclose());
+    const ws = new WebSocket(this.wsURL);
+    this.ws = ws;
+    ws.binaryType = 'arraybuffer';
+    ws.addEventListener('open', () => {
+      if (this.ws === ws) this.onopen();
+    });
+    ws.addEventListener('close', () => {
+      if (this.ws === ws) this.onclose();
+    });
 
     return true;
   }
 
   ondisconnect() {
+    clearTimeout(this.reconnectTID);
+    this.reconnectTID = 0;
     this.wsState = WebSocket.CLOSED;
     if (this.ws) {
       this.ws.close();

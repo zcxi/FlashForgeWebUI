@@ -9,6 +9,7 @@ export class WebUIMobileLayoutManager {
   private container: HTMLElement | null = null;
   private readonly componentOrder = [
     'camera',
+    'printguard',
     'job-progress',
     'controls',
     'printer-state',

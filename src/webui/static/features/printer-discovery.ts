@@ -89,6 +89,7 @@ function setupDiscoveryButton(): void {
   }
 
   const addButton = document.createElement('button');
+  addButton.setAttribute('data-control-only', '');
   addButton.id = 'add-printer-btn';
   addButton.className = 'add-printer-btn';
   addButton.title = 'Add Printer';

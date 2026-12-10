@@ -88,7 +88,7 @@ test('changes only the requested Creator 5 print setting and waits for firmware 
       printers: [],
       seedPrinters: [{ ...printer, httpPort: Number(new URL(firmware.baseUrl).port) }],
     });
-    await openWithRememberedToken(page, webui, await fetchApiToken(webui));
+    await openWithRememberedToken(page, webui, await fetchApiToken(webui), 'control');
 
     await page.locator('#btn-adjust-print').click();
     const dialog = page.locator('#print-adjustments-dialog');

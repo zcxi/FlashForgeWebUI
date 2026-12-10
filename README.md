@@ -35,7 +35,7 @@ docker build -f Dockerfile.source --build-arg SOURCE_REVISION="$revision" \
 
 Tailnet Home maintains the loopback port and private Tailscale route. See [its printer deployment guide](https://github.com/zcxi/tailnet-home/tree/main/services/printer).
 
-To show PrintGuard in the camera panel, mount the vision worker's state directory read-only and set `PRINTGUARD_STATE_DIR` to the container path. The integration requires a WebUI password and a single registered Creator 5 Pro.
+To show the PrintGuard panel, mount the vision worker's state directory read-only and set `PRINTGUARD_STATE_DIR` to the container path. Set `PRINTGUARD_PRINTER_SERIAL` to the Creator 5 Pro serial paired with that worker. Per-print Auto-stop requires a WebUI password, `PRINTGUARD_CONTROL_DIR` pointed at the worker's writable control directory, and a worker that supports per-print arming. Update the worker before deploying this WebUI.
 
 <div align="center">
   <b>New here?</b> Follow <a href="https://gitlab.com/parallel-7/FlashForgeWebUI/-/wikis/1.-Pairing-your-printer">Pairing your printer</a> in the wiki to connect your first printer.

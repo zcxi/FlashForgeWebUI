@@ -67,15 +67,16 @@ export function createAPIRoutes(deps: RouteDependencies = buildRouteDependencies
       original(path, auth, ...handlers);
   }
 
+  const submittingJobCommands = new Set<string>();
   registerPrinterStatusRoutes(router, deps);
-  registerPrinterControlRoutes(router, deps);
+  registerPrinterControlRoutes(router, deps, submittingJobCommands);
   registerPrintAdjustmentRoutes(router, deps);
   registerTemperatureRoutes(router, deps);
   registerFiltrationRoutes(router, deps);
   registerJobRoutes(router, deps);
   registerJobUploadRoutes(router, deps);
   registerCameraRoutes(router, deps);
-  registerPrintGuardRoutes(router, deps);
+  registerPrintGuardRoutes(router, deps, { submittingJobCommands });
   registerContextRoutes(router, deps);
   registerThemeRoutes(router, deps);
   registerSpoolmanRoutes(router, deps);

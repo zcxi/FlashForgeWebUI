@@ -30,8 +30,11 @@ interface JobControlRoute {
   readonly requiresGCode?: true;
 }
 
-export function registerPrinterControlRoutes(router: Router, deps: RouteDependencies): void {
-  const submittingJobCommands = new Set<string>();
+export function registerPrinterControlRoutes(
+  router: Router,
+  deps: RouteDependencies,
+  submittingJobCommands = new Set<string>()
+): void {
   const lastRequestedAt = new Map<string, number>();
   const controlRoutes: readonly JobControlRoute[] = [
     {

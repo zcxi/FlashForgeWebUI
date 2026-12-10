@@ -46,7 +46,7 @@ test.describe('WebUI interactive multi-tool material matching', () => {
     const printer = target.printer;
 
     test(`maps every tool interactively on ${printer.machineName}`, async ({ page }) => {
-      await openWithRememberedToken(page, webui, token);
+      await openWithRememberedToken(page, webui, token, 'control');
       await switchPrinterInUi(page, webui, token, printer.machineName);
 
       await page.click('#btn-upload-job');
@@ -86,7 +86,7 @@ test.describe('WebUI interactive multi-tool material matching', () => {
     });
 
     test(`rejects a slot with a different material on ${printer.machineName}`, async ({ page }) => {
-      await openWithRememberedToken(page, webui, token);
+      await openWithRememberedToken(page, webui, token, 'control');
       await switchPrinterInUi(page, webui, token, printer.machineName);
 
       await page.click('#btn-upload-job');
@@ -133,7 +133,7 @@ test.describe('WebUI matching dialog spool picker (Spoolman)', () => {
 
   test('asks for a spool per tool and sends the choices with the upload', async ({ page }) => {
     // One printer only, so there is no printer picker to switch with.
-    await openWithRememberedToken(page, webui, token);
+    await openWithRememberedToken(page, webui, token, 'control');
 
     await page.click('#btn-upload-job');
     await page.locator('#job-upload-file-input').setInputFiles(path.join(FIXTURES_DIR, TWO_TOOL_FIXTURE));

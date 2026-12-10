@@ -6,19 +6,21 @@
  * rebuilt WebUI files produces icon and camera failures that no other surface sees.
  * They run against the server's real static middleware and its real build stamp.
  *
- * Context switching drives two genuinely connected emulator printers, so switching is
- * verified against the server's own reported active context rather than a canned
- * reply.
+ * Context switching drives two Creator 5 Pro emulators to verify tab-local
+ * telemetry and control against the real server.
  *
  * Ported from FlashForgeUI-Electron's browser smoke suite.
  */
 
+import { resolve } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
+import { openWithRememberedToken, postJson, readEmulatorDetail } from './helpers/api';
 import {
   type StandaloneWebUI,
   startStandaloneWebUI,
   WEBUI_TEST_PASSWORD,
 } from './helpers/standalone-server';
+import { PRINTER_BY_MACHINE_NAME } from './helpers/targets';
 
 /**
  * Login budget: the rate limiter allows 5 logins / 15 min / IP. This file spends
@@ -67,11 +69,39 @@ const fetchContexts = async (webui: StandaloneWebUI, token: string): Promise<Con
   return (await response.json()) as ContextsPayload;
 };
 
+const creator5Pro = PRINTER_BY_MACHINE_NAME['Matrix-Creator5Pro'];
+const printers = [
+  creator5Pro,
+  {
+    ...creator5Pro,
+    label: 'Second Creator 5 Pro (emulated)',
+    serial: 'E2E-WEBUI-C5PRO-B',
+    machineName: 'Smoke-Creator5Pro-B',
+    tcpPort: 9299,
+    httpPort: 9298,
+  },
+];
+
+function observeTelemetry(page: Page): string[] {
+  const received: string[] = [];
+  page.on('websocket', (socket) => {
+    if (new URL(socket.url()).pathname !== '/ws') return;
+    socket.on('framereceived', ({ payload }) => {
+      if (typeof payload !== 'string') return;
+      const message = JSON.parse(payload) as { type: string; status?: { contextId: string } };
+      if (message.type === 'STATUS_UPDATE' && message.status) {
+        received.push(message.status.contextId);
+      }
+    });
+  });
+  return received;
+}
+
 test.describe('WebUI smoke', () => {
   let webui: StandaloneWebUI;
 
   test.beforeAll(async () => {
-    webui = await startStandaloneWebUI();
+    webui = await startStandaloneWebUI({ printers });
   });
 
   test.afterAll(async () => {
@@ -153,43 +183,96 @@ test.describe('WebUI smoke', () => {
     ).toEqual([]);
   });
 
-  test('switches printer contexts through the built WebUI', async ({ page }) => {
+  test('keeps telemetry, commands and a staged job on the selected Creator 5 Pro across tabs', async ({
+    page,
+    context,
+  }) => {
     const token = await apiToken(webui);
-
-    // The server makes the last printer it connected active, so the target has to be
-    // chosen from the live state. Switching to whichever one is already active would
-    // pass without proving anything.
     const before = await fetchContexts(webui, token);
-    expect(before.contexts.length, 'this test needs two connected printers').toBeGreaterThanOrEqual(
-      2
-    );
+    const target = before.contexts.find((printer) => !printer.isActive);
+    const globalDefault = before.contexts.find((printer) => printer.isActive);
+    if (!target || !globalDefault) throw new Error('Two Creator 5 Pro contexts are required');
+    const findPrinter = (name: string) => {
+      const matched = printers.find((printer) => printer.machineName === name);
+      if (!matched) throw new Error(`No emulated printer named ${name}`);
+      return matched;
+    };
+    const otherTab = await context.newPage();
+    const controlTelemetry = observeTelemetry(page);
+    const viewTelemetry = observeTelemetry(otherTab);
 
-    const target = before.contexts.find((context) => !context.isActive);
-    expect(target, 'expected an inactive context to switch to').toBeTruthy();
-
-    await signIn(page, webui);
-
-    const selector = page.locator('#printer-select');
-    await expect(selector).toBeVisible();
-
-    // Every real context must be offered.
-    const optionLabels = (await selector.locator('option').allTextContents()).join(' ');
-    for (const printer of webui.printers) {
-      expect(optionLabels, `the selector should list ${printer.machineName}`).toContain(
-        printer.machineName
-      );
+    for (const { id } of [target, globalDefault]) {
+      const off = await postJson(webui, token, '/api/printer/control/led-off', { contextId: id });
+      expect(off.status).toBe(200);
     }
 
-    await selector.selectOption(target!.id);
+    await openWithRememberedToken(page, webui, token, 'control');
+    const selector = page.locator('#printer-select');
+    await expect(selector.locator('option')).toHaveCount(2);
+    const loadFeatures = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/printer/features' &&
+        response.request().headers()['x-printer-context'] === target.id
+    );
+    await selector.selectOption(target.id);
+    expect((await loadFeatures).ok()).toBe(true);
 
-    // Assert against the server's own view of the active context, not the dropdown's
-    // rendering: a selector that updates locally while the switch never reaches the
-    // server is exactly the regression worth catching.
+    await page.locator('#btn-upload-job').click();
+    const fileName = 'ad5x-single-tool.3mf';
+    await page
+      .locator('#job-upload-file-input')
+      .setInputFiles(resolve('tests/fixtures/print-files', fileName));
+    const matching = page.locator('#material-matching-modal');
+    await expect(matching).toBeVisible();
+    await matching.locator('.material-tool-item[data-tool-id="0"]').click();
+    await matching.locator('.material-slot-item:not(.empty):not(.disabled)').first().click();
+    await matching.locator('#material-matching-confirm').click();
+    await page.locator('#job-upload-start-now').uncheck();
+    await expect(page.locator('#job-upload-ok')).toBeEnabled();
+
+    await openWithRememberedToken(otherTab, webui, token);
+    const otherSelector = otherTab.locator('#printer-select');
+    // Exercise both selections in View mode while the first tab holds its staged job.
+    await otherSelector.selectOption(target.id);
+    await otherSelector.selectOption(globalDefault.id);
+    await expect(otherTab.locator('#printer-mode-toggle')).toHaveText('View mode');
+    await expect(selector).toHaveValue(target.id);
+    await expect(otherSelector).toHaveValue(globalDefault.id);
+    expect((await fetchContexts(webui, token)).activeContextId).toBe(globalDefault.id);
+
+    const controlStart = controlTelemetry.length;
+    const viewStart = viewTelemetry.length;
+    await expect.poll(() => controlTelemetry.length).toBeGreaterThan(controlStart);
+    await expect.poll(() => viewTelemetry.length).toBeGreaterThan(viewStart);
+    expect(new Set(controlTelemetry.slice(controlStart))).toEqual(new Set([target.id]));
+    expect(new Set(viewTelemetry.slice(viewStart))).toEqual(new Set([globalDefault.id]));
+
+    const completed = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/api/jobs/upload/start'
+    );
+    await page.locator('#job-upload-ok').click();
+    expect(await (await completed).json()).toMatchObject({ success: true, started: false });
+    await expect(page.locator('#job-upload-modal')).toBeHidden();
+
+    for (const [printer, shouldHaveFile] of [
+      [target, true],
+      [globalDefault, false],
+    ] as const) {
+      await expect
+        .poll(async () => {
+          const response = await fetch(`${webui.baseUrl}/api/jobs/recent?contextId=${printer.id}`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const body = (await response.json()) as { files?: Array<{ fileName: string }> };
+          return body.files?.some((file) => file.fileName === fileName);
+        })
+        .toBe(shouldHaveFile);
+    }
+
+    await page.locator('#btn-led-on').click();
     await expect
-      .poll(async () => (await fetchContexts(webui, token)).activeContextId, { timeout: 15_000 })
-      .toBe(target!.id);
-
-    const after = await fetchContexts(webui, token);
-    expect(after.contexts.filter((context) => context.isActive)).toHaveLength(1);
+      .poll(async () => (await readEmulatorDetail(findPrinter(target.name))).lightStatus)
+      .toBe('open');
+    expect((await readEmulatorDetail(findPrinter(globalDefault.name))).lightStatus).toBe('close');
   });
 });

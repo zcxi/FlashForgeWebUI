@@ -29,9 +29,11 @@ import type {
   UploadSliceWarning,
   WebUIJobFile,
 } from '../app.js';
-import { state } from '../core/AppState.js';
+import { getCurrentContextId, state } from '../core/AppState.js';
+import { requireControlMode } from '../core/PrinterMode.js';
 import { apiRequest, buildAuthHeaders } from '../core/Transport.js';
 import { $, hideElement, showElement, showToast } from '../shared/dom.js';
+import { MAX_UPLOAD_BYTES, UPLOAD_SIZE_ERROR } from '../shared/upload-limit.js';
 import { openMaterialMatchingModal } from './material-matching.js';
 
 /** Extensions the desktop file dialog offers, and all the staging route accepts. */
@@ -72,8 +74,8 @@ const ERROR_DISPLAY_DELAY_MS = 5000;
 let handlersRegistered = false;
 
 /** Handle for the file currently staged on the server, if any. */
-let stagedUploadId: string | null = null;
-let stagedFileName: string | null = null;
+let stagedUpload: { id: string; fileName: string; contextId: string } | null = null;
+let selectionRun = 0;
 
 /** Mappings confirmed in the material matching modal, applied on upload. */
 let savedMaterialMappings: MaterialMapping[] | null = null;
@@ -112,8 +114,9 @@ export function openJobUploadModal(): void {
     return;
   }
 
+  selectionRun++;
   clearPendingTimer();
-  void discardStagedFile();
+  void clearStagedUpload();
   savedMaterialMappings = null;
   savedSpoolAssignments = [];
   uploadInFlight = false;
@@ -132,9 +135,10 @@ export function openJobUploadModal(): void {
   showElement('job-upload-modal');
 }
 
-function closeJobUploadModal(): void {
+export function closeJobUploadModal(): void {
+  selectionRun++;
   clearPendingTimer();
-  void discardStagedFile();
+  void clearStagedUpload();
   savedMaterialMappings = null;
   savedSpoolAssignments = [];
   uploadInFlight = false;
@@ -143,16 +147,14 @@ function closeJobUploadModal(): void {
   hideElement('job-upload-modal');
 }
 
+function clearStagedUpload(): Promise<void> {
+  const current = stagedUpload;
+  stagedUpload = null;
+  return current ? discardStagedFile(current.id) : Promise.resolve();
+}
+
 /** Tell the server to drop the scratch file backing the current selection. */
-async function discardStagedFile(): Promise<void> {
-  const uploadId = stagedUploadId;
-  stagedUploadId = null;
-  stagedFileName = null;
-
-  if (!uploadId) {
-    return;
-  }
-
+async function discardStagedFile(uploadId: string): Promise<void> {
   try {
     await apiRequest('/api/jobs/upload/cancel', {
       method: 'POST',
@@ -169,11 +171,14 @@ async function discardStagedFile(): Promise<void> {
 // ============================================================================
 
 async function handleFileSelected(file: File | null): Promise<void> {
-  // A new selection invalidates whatever the previous one produced.
+  const run = ++selectionRun;
+  const contextId = getCurrentContextId();
+  const isCurrent = () => run === selectionRun && contextId === getCurrentContextId();
   savedMaterialMappings = null;
   savedSpoolAssignments = [];
   renderMappingSummary();
-  await discardStagedFile();
+  await clearStagedUpload();
+  if (!isCurrent()) return;
 
   if (!file) {
     setFilePathDisplay('No file selected...', '');
@@ -186,6 +191,14 @@ async function handleFileSelected(file: File | null): Promise<void> {
   setFilePathDisplay(file.name, file.name);
   resetMetadata();
   setOkButtonState(false);
+
+  if (!contextId) return;
+  if (file.size > MAX_UPLOAD_BYTES) {
+    showLoading(false);
+    setFilePathDisplay(UPLOAD_SIZE_ERROR, '');
+    alert(UPLOAD_SIZE_ERROR);
+    return;
+  }
 
   if (!ALLOWED_EXTENSIONS.some((extension) => file.name.toLowerCase().endsWith(extension))) {
     setFilePathDisplay('Unsupported file type', '');
@@ -210,14 +223,20 @@ async function handleFileSelected(file: File | null): Promise<void> {
 
   let staged: JobUploadStageResponse;
   try {
-    staged = await stageFile(file);
+    staged = await stageFile(file, contextId, isCurrent);
   } catch (error) {
+    if (!isCurrent()) return;
     showLoading(false);
     const message = error instanceof Error ? error.message : 'Unknown error';
     setFilePathDisplay(`Error parsing file: ${message}`, '');
     resetMetadata();
     setOkButtonState(false);
     alert(`Could not parse file metadata:\n${message}`);
+    return;
+  }
+
+  if (!isCurrent()) {
+    if (staged.uploadId) void discardStagedFile(staged.uploadId);
     return;
   }
 
@@ -232,8 +251,8 @@ async function handleFileSelected(file: File | null): Promise<void> {
     return;
   }
 
-  stagedUploadId = staged.uploadId;
-  stagedFileName = staged.fileName ?? file.name;
+  const fileName = staged.fileName ?? file.name;
+  stagedUpload = { id: staged.uploadId, fileName, contextId };
 
   populateMetadata(staged.metadata);
 
@@ -246,14 +265,15 @@ async function handleFileSelected(file: File | null): Promise<void> {
   if (filaments.length === 0) {
     // No filament data - warn and fall back to the plain upload, exactly as the
     // desktop does. The OK button is enabled so the user can still proceed.
-    showNoFilamentDataWarning(stagedFileName);
+    showNoFilamentDataWarning(fileName);
     setOkButtonState(true);
     return;
   }
 
   // The desktop always shows material matching for a material-station 3MF,
   // single-colour files included.
-  const confirmed = await requestMaterialMappings(stagedFileName, filaments);
+  const confirmed = await requestMaterialMappings(fileName, filaments);
+  if (!isCurrent()) return;
   savedMaterialMappings = confirmed?.mappings ?? null;
   savedSpoolAssignments = confirmed?.spoolAssignments ?? [];
   renderMappingSummary();
@@ -267,10 +287,12 @@ async function handleFileSelected(file: File | null): Promise<void> {
  * a phone over Wi-Fi a large 3MF is the slowest part of the whole flow, and the
  * desktop equivalent (a local disk read) is instant.
  */
-function stageFile(file: File): Promise<JobUploadStageResponse> {
+function stageFile(file: File, contextId: string, isCurrent: () => boolean): Promise<JobUploadStageResponse> {
   return new Promise((resolve, reject) => {
+    requireControlMode();
     const request = new XMLHttpRequest();
-    request.open('POST', `/api/jobs/upload/stage?filename=${encodeURIComponent(file.name)}`);
+    const query = new URLSearchParams({ filename: file.name, contextId });
+    request.open('POST', `/api/jobs/upload/stage?${query}`);
 
     const headers = buildAuthHeaders({ 'Content-Type': 'application/octet-stream' });
     Object.entries(headers).forEach(([key, value]) => {
@@ -278,7 +300,7 @@ function stageFile(file: File): Promise<JobUploadStageResponse> {
     });
 
     request.upload.addEventListener('progress', (event) => {
-      if (!event.lengthComputable) {
+      if (!isCurrent() || !event.lengthComputable) {
         return;
       }
       const percentage = Math.round((event.loaded / event.total) * 100);
@@ -286,10 +308,14 @@ function stageFile(file: File): Promise<JobUploadStageResponse> {
     });
 
     request.upload.addEventListener('load', () => {
-      showLoading(true, 'Parsing file...');
+      if (isCurrent()) showLoading(true, 'Parsing file...');
     });
 
     request.addEventListener('load', () => {
+      if (request.status === 413) {
+        reject(new Error(UPLOAD_SIZE_ERROR));
+        return;
+      }
       if (!request.responseText) {
         reject(new Error(`Server returned ${request.status}`));
         return;
@@ -388,11 +414,13 @@ function requestMaterialMappings(
 // ============================================================================
 
 async function handleUpload(): Promise<void> {
-  if (!stagedUploadId || !stagedFileName || uploadInFlight) {
+  const current = stagedUpload;
+  if (!current || current.contextId !== getCurrentContextId() || uploadInFlight) {
     return;
   }
 
-  const fileName = stagedFileName;
+  const { id, fileName, contextId } = current;
+  const run = selectionRun;
   const useMaterialStationUpload = hasMaterialStationSupport() && is3MF(fileName);
 
   if (hasMaterialStationSupport() && !is3MF(fileName)) {
@@ -403,13 +431,14 @@ async function handleUpload(): Promise<void> {
   }
 
   uploadInFlight = true;
+  stagedUpload = null;
   setOkButtonState(false);
 
   const steps = useMaterialStationUpload ? MATERIAL_STATION_PROGRESS_STEPS : STANDARD_PROGRESS_STEPS;
   const delay = useMaterialStationUpload ? MATERIAL_STATION_STEP_DELAY_MS : STANDARD_STEP_DELAY_MS;
 
   updateUploadProgress(0, useMaterialStationUpload ? 'Preparing AD5X upload...' : 'Preparing upload...');
-  const stopSimulation = simulateProgress(steps, delay);
+  const stopSimulation = simulateProgress(steps, delay, () => run === selectionRun);
 
   let result: JobUploadStartResponse;
   try {
@@ -417,7 +446,8 @@ async function handleUpload(): Promise<void> {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        uploadId: stagedUploadId,
+        uploadId: id,
+        contextId,
         startNow: getStartNow(),
         autoLevel: getAutoLevel(),
         materialMappings: savedMaterialMappings ?? undefined,
@@ -435,7 +465,8 @@ async function handleUpload(): Promise<void> {
 
   // The server discards the staged file once it has handed it to the printer,
   // whether or not the printer accepted it.
-  stagedUploadId = null;
+  if (!result.success) void discardStagedFile(id);
+  if (run !== selectionRun) return;
   savedMaterialMappings = null;
   savedSpoolAssignments = [];
   uploadInFlight = false;
@@ -447,11 +478,11 @@ async function handleUpload(): Promise<void> {
  * Replay a fixed progress sequence while the request is in flight. Returns a
  * function that stops the replay.
  */
-function simulateProgress(steps: readonly UploadProgressStep[], delayMs: number): () => void {
+function simulateProgress(steps: readonly UploadProgressStep[], delayMs: number, isCurrent: () => boolean): () => void {
   let index = 0;
   const timer = window.setInterval(() => {
     const step = steps[index];
-    if (!step) {
+    if (!step || !isCurrent()) {
       window.clearInterval(timer);
       return;
     }

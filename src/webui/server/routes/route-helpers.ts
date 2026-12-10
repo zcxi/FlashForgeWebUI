@@ -107,12 +107,15 @@ export function resolveContext(
   deps: RouteDependencies,
   options: ContextResolutionOptions = {}
 ): ContextResolutionResult {
+  const tabContext = req.headers?.['x-printer-context'];
   const candidate =
     normalizeContextId(options.overrideContextId) ??
     (options.paramName ? normalizeContextId(req.params?.[options.paramName]) : undefined) ??
     normalizeContextId(readValue(req.query?.contextId)) ??
     normalizeContextId(readValue((req.body as Record<string, unknown> | undefined)?.contextId)) ??
-    deps.contextManager.getActiveContextId();
+    (tabContext === undefined
+      ? deps.contextManager.getActiveContextId()
+      : normalizeContextId(tabContext));
 
   if (!candidate) {
     return {

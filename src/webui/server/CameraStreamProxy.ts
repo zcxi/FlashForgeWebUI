@@ -23,6 +23,17 @@ import { type RawData, WebSocket, WebSocketServer } from 'ws';
 import { getGo2rtcService } from '../../services/Go2rtcService';
 import { getAuthManager } from './AuthManager';
 
+const HANDSHAKE_TIMEOUT_MS = 5_000;
+const MAX_PENDING_BYTES = 256 * 1024;
+const MAX_PENDING_MESSAGES = 64;
+const MAX_STREAM_BUFFER_BYTES = 16 * 1024 * 1024;
+
+function byteLength(data: RawData): number {
+  return Array.isArray(data)
+    ? data.reduce((sum, chunk) => sum + chunk.byteLength, 0)
+    : data.byteLength;
+}
+
 /**
  * Reject a WebSocket upgrade with a raw HTTP error response.
  */
@@ -59,7 +70,7 @@ export class CameraStreamProxy {
   private readonly authManager = getAuthManager();
 
   /** WebSocket server in noServer mode; upgrades are dispatched by WebUIManager */
-  private readonly wss = new WebSocketServer({ noServer: true });
+  private readonly wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PENDING_BYTES });
 
   /** Active client->backend socket pairs for shutdown cleanup */
   private readonly activeBridges = new Set<{ client: WebSocket; backend: WebSocket }>();
@@ -104,44 +115,74 @@ export class CameraStreamProxy {
   private bridge(clientWs: WebSocket, src: string): void {
     const apiPort = getGo2rtcService().getApiPort();
     const backendUrl = `ws://127.0.0.1:${apiPort}/api/ws?src=${encodeURIComponent(src)}`;
-    const backendWs = new WebSocket(backendUrl);
+    const backendWs = new WebSocket(backendUrl, {
+      handshakeTimeout: HANDSHAKE_TIMEOUT_MS,
+      maxPayload: MAX_STREAM_BUFFER_BYTES,
+      perMessageDeflate: false,
+    });
 
     const pair = { client: clientWs, backend: backendWs };
     this.activeBridges.add(pair);
 
     // Client messages arriving before the backend connection opens are buffered
     const pendingToBackend: Array<{ data: RawData; isBinary: boolean }> = [];
+    let pendingBytes = 0;
 
-    const teardown = (): void => {
-      this.activeBridges.delete(pair);
+    const teardown = (overloaded = false): void => {
+      if (!this.activeBridges.delete(pair)) return;
       pendingToBackend.length = 0;
-      closeQuietly(clientWs);
-      closeQuietly(backendWs);
+      if (overloaded) {
+        clientWs.terminate();
+        backendWs.terminate();
+      } else {
+        closeQuietly(clientWs);
+        closeQuietly(backendWs);
+      }
+    };
+
+    const forward = (
+      socket: WebSocket,
+      data: RawData,
+      isBinary: boolean,
+      limit: number
+    ): boolean => {
+      if (socket.bufferedAmount + byteLength(data) > limit) {
+        teardown(true);
+        return false;
+      }
+      socket.send(data, { binary: isBinary });
+      return true;
     };
 
     clientWs.on('message', (data: RawData, isBinary: boolean) => {
       if (backendWs.readyState === WebSocket.OPEN) {
-        backendWs.send(data, { binary: isBinary });
+        forward(backendWs, data, isBinary, MAX_PENDING_BYTES);
       } else if (backendWs.readyState === WebSocket.CONNECTING) {
+        pendingBytes += byteLength(data);
+        if (pendingBytes > MAX_PENDING_BYTES || pendingToBackend.length >= MAX_PENDING_MESSAGES) {
+          teardown(true);
+          return;
+        }
         pendingToBackend.push({ data, isBinary });
       }
     });
 
     backendWs.on('open', () => {
       for (const { data, isBinary } of pendingToBackend) {
-        backendWs.send(data, { binary: isBinary });
+        if (!forward(backendWs, data, isBinary, MAX_PENDING_BYTES)) break;
       }
       pendingToBackend.length = 0;
+      pendingBytes = 0;
     });
 
     backendWs.on('message', (data: RawData, isBinary: boolean) => {
       if (clientWs.readyState === WebSocket.OPEN) {
-        clientWs.send(data, { binary: isBinary });
+        forward(clientWs, data, isBinary, MAX_STREAM_BUFFER_BYTES);
       }
     });
 
-    clientWs.on('close', teardown);
-    backendWs.on('close', teardown);
+    clientWs.on('close', () => teardown());
+    backendWs.on('close', () => teardown());
     clientWs.on('error', (error) => {
       console.warn('[CameraStreamProxy] Client socket error:', error.message);
       teardown();

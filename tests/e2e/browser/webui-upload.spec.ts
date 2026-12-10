@@ -143,7 +143,7 @@ test.describe('WebUI job upload', () => {
     test(`uploads a job file through the dialog on ${printer.machineName} without starting a print`, async ({
       page,
     }) => {
-      await openWithRememberedToken(page, webui, token);
+      await openWithRememberedToken(page, webui, token, 'control');
       await switchPrinterInUi(page, webui, token, printer.machineName);
 
       await page.click('#btn-upload-job');
@@ -185,7 +185,7 @@ test.describe('WebUI job upload', () => {
     test(`raises the material matching dialog on ${printer.machineName} only for a station printer`, async ({
       page,
     }) => {
-      await openWithRememberedToken(page, webui, token);
+      await openWithRememberedToken(page, webui, token, 'control');
       await switchPrinterInUi(page, webui, token, printer.machineName);
 
       await page.click('#btn-upload-job');

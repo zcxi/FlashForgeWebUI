@@ -100,6 +100,7 @@ export interface StartStandaloneWebUIOptions {
    * settings). Values here win over the deterministic defaults.
    */
   configOverrides?: Record<string, unknown>;
+  envOverrides?: NodeJS.ProcessEnv;
   /**
    * Emulator print simulation mode for every spawned instance. Defaults to
    * 'manual' (progress moves only via /__simulate jumps). 'auto' lets the
@@ -222,6 +223,7 @@ const spawnServer = (params: {
   dataDir: string;
   port: number;
   password: string;
+  envOverrides?: NodeJS.ProcessEnv;
 }): ServerProcess => {
   const logLines: string[] = [];
 
@@ -235,7 +237,7 @@ const spawnServer = (params: {
     ],
     {
       cwd: process.cwd(),
-      env: { ...process.env, DATA_DIR: params.dataDir },
+      env: { ...process.env, ...params.envOverrides, DATA_DIR: params.dataDir },
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
       detached: process.platform !== 'win32',
@@ -412,7 +414,7 @@ export const startStandaloneWebUI = async (
 
     await seedDataDir(dataDir, seedPrinters, printerIp, port, password, options?.configOverrides);
 
-    server = spawnServer({ dataDir, port, password });
+    server = spawnServer({ dataDir, port, password, envOverrides: options.envOverrides });
     await waitForServer(baseUrl, server, SERVER_READY_TIMEOUT_MS);
 
     const token = await login(baseUrl, password);

@@ -6,58 +6,38 @@
  * camera refreshes, etc.) without embedding those concerns into this module.
  */
 
-import type { ApiResponse, ContextsResponse, PrinterContext } from '../app.js';
+import type { ContextsResponse, PrinterContext } from '../app.js';
 import {
   contextById,
   DEMO_SERIAL,
   getCurrentContextId as getStoredContextId,
-  setCurrentContextId,
+  setCurrentContextId as storeContextId,
   setCurrentPrinterSerial,
   state,
 } from '../core/AppState.js';
 import { apiRequest, sendCommand } from '../core/Transport.js';
 import { $, hideElement, showElement, showToast } from '../shared/dom.js';
 import { teardownCameraStreamElements } from './camera.js';
-import { renderJobCommandControls } from './job-commands.js';
 import { loadLayoutForCurrentPrinter, saveCurrentLayoutSnapshot } from './layout-theme.js';
 
 export interface ContextSwitchHandlers {
+  onContextChanging?: () => void;
   onContextSwitched?: (contextId: string) => Promise<void> | void;
 }
 
 let contextHandlers: ContextSwitchHandlers = {};
 
-export function initializeContextSwitching(handlers: ContextSwitchHandlers = {}): void {
+export function setupContextEventHandlers(handlers: ContextSwitchHandlers): void {
   contextHandlers = handlers;
-}
-
-export function setupContextEventHandlers(handlers?: ContextSwitchHandlers): void {
-  if (handlers) {
-    contextHandlers = handlers;
-  }
 
   const printerSelect = $('printer-select') as HTMLSelectElement | null;
   printerSelect?.addEventListener('change', (event) => {
     const selectedContextId = (event.target as HTMLSelectElement).value;
-    setCurrentContextId(selectedContextId);
     void switchPrinterContext(selectedContextId);
   });
 }
 
-export function getCurrentContextId(): string | null {
-  const storedContext = getStoredContextId();
-  if (storedContext) {
-    return storedContext;
-  }
-
-  const select = $('printer-select') as HTMLSelectElement | null;
-  if (!select || !select.value) {
-    return null;
-  }
-
-  setCurrentContextId(select.value);
-  return select.value;
-}
+export { getStoredContextId as getCurrentContextId };
 
 export async function fetchPrinterContexts(): Promise<void> {
   if (state.authRequired && !state.authToken) {
@@ -89,7 +69,7 @@ export async function fetchPrinterContexts(): Promise<void> {
     updatePrinterSelector(result.contexts, selectedContextId);
 
     const activeContext = selectedContextId ? contextById.get(selectedContextId) : fallbackContext;
-    setCurrentContextId(activeContext?.id ?? null);
+    storeContextId(activeContext?.id ?? null);
     const serial = resolveSerialForContext(activeContext) ?? DEMO_SERIAL;
     setCurrentPrinterSerial(serial);
     loadLayoutForCurrentPrinter();
@@ -107,6 +87,7 @@ export function updatePrinterSelector(contexts: PrinterContext[], activeContextI
     return;
   }
 
+  select.replaceChildren();
   if (contexts.length > 1) {
     showElement('printer-selector');
   } else {
@@ -114,13 +95,11 @@ export function updatePrinterSelector(contexts: PrinterContext[], activeContextI
     return;
   }
 
-  select.innerHTML = '';
-
   contexts.forEach((context) => {
     const option = document.createElement('option');
     option.value = context.id;
     option.textContent = `${context.name} (${context.ipAddress})`;
-    if (context.isActive || context.id === activeContextId) {
+    if (context.id === activeContextId) {
       option.selected = true;
     }
     select.appendChild(option);
@@ -170,7 +149,7 @@ export async function applyUrlPrinterSelection(): Promise<void> {
     return;
   }
 
-  if (match.id === getCurrentContextId()) {
+  if (match.id === getStoredContextId()) {
     return;
   }
 
@@ -183,33 +162,22 @@ export async function switchPrinterContext(contextId: string): Promise<void> {
     return;
   }
 
-  setCurrentContextId(contextId);
-  renderJobCommandControls();
+  const context = contextById.get(contextId);
+  if (!context || contextId === getStoredContextId()) return;
+
   saveCurrentLayoutSnapshot();
-
-  try {
-    const result = await apiRequest<ApiResponse>('/api/contexts/switch', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contextId }),
-    });
-
-    if (result.success) {
-      showToast(result.message || 'Switched printer', 'success');
-      state.printerFeatures = null;
-      teardownCameraStreamElements();
-      await fetchPrinterContexts();
-      if (contextHandlers.onContextSwitched) {
-        await contextHandlers.onContextSwitched(contextId);
-      }
-      sendCommand({ command: 'REQUEST_STATUS' });
-    } else {
-      showToast(result.error || 'Failed to switch printer', 'error');
-    }
-  } catch (error) {
-    console.error('[Contexts] Error switching context:', error);
-    showToast('Failed to switch printer', 'error');
-  }
+  teardownCameraStreamElements();
+  storeContextId(context.id);
+  setCurrentPrinterSerial(resolveSerialForContext(context));
+  state.printerFeatures = null;
+  state.spoolmanConfig = null;
+  state.activeSpool = null;
+  contextHandlers.onContextChanging?.();
+  const select = $('printer-select') as HTMLSelectElement | null;
+  if (select) select.value = context.id;
+  loadLayoutForCurrentPrinter();
+  if (state.isConnected) sendCommand({ command: 'REQUEST_STATUS' });
+  await contextHandlers.onContextSwitched?.(context.id);
 }
 
 export function resolveSerialForContext(context: PrinterContext | undefined): string | null {

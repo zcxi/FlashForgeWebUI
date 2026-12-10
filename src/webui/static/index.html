@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#1e1e1e">
+  <meta name="theme-color" content="#f4f7fb">
   <title>FlashForge Web UI</title>
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="stylesheet" href="gridstack.min.css">
   <link rel="stylesheet" href="gridstack-extra.min.css">
   <link rel="stylesheet" href="webui.css">
+  <link rel="stylesheet" href="dashboard.css">
   <link rel="stylesheet" href="printguard.css">
   <script src="lucide.min.js"></script>
 </head>
@@ -19,7 +20,7 @@
       <button type="submit" class="btn btn-secondary">Close</button>
     </form>
     <p id="printguard-evidence-status" role="status"></p>
-    <img id="printguard-evidence-image" alt="Printer camera frame that triggered the automatic stop" hidden>
+    <img id="printguard-evidence-image" alt="Printer camera frame that triggered the PrintGuard event" hidden>
   </dialog>
   <dialog id="print-adjustments-dialog" aria-labelledby="print-adjustments-title">
     <header>
@@ -63,7 +64,10 @@
       <!-- Header Bar -->
       <div class="header">
         <div class="header-left">
-          <div class="header-title">FlashForge Web UI</div>
+          <div class="header-title">
+            <span class="header-mark"><i data-lucide="package" aria-hidden="true"></i></span>
+            <span>FlashForge Web UI</span>
+          </div>
         </div>
         <div class="header-center">
           <!-- Printer Selector (hidden when only one printer) -->
@@ -75,28 +79,37 @@
           </div>
         </div>
         <div class="header-right">
+          <button id="printer-mode-toggle" class="printer-mode-toggle" type="button">
+            <span class="printer-mode-dot" aria-hidden="true"></span>
+            <span id="printer-mode-label">View mode</span>
+          </button>
           <button
             id="file-manager-button"
+            data-control-only
             class="settings-button hidden"
             type="button"
             aria-haspopup="dialog"
             aria-controls="file-manager-modal"
+            aria-label="File Manager"
             title="File Manager"
           >
             <i data-lucide="folder" aria-hidden="true"></i>
           </button>
           <button
             id="calibration-button"
+            data-control-only
             class="settings-button hidden"
             type="button"
             aria-haspopup="dialog"
             aria-controls="calibration-modal"
+            aria-label="Calibration Assistant"
             title="Calibration Assistant"
           >
             <i data-lucide="gauge" aria-hidden="true"></i>
           </button>
           <button
             id="reboot-button"
+            data-control-only
             class="settings-button hidden"
             type="button"
             title="Reboot Printer"
@@ -123,6 +136,7 @@
             type="button"
             aria-haspopup="dialog"
             aria-controls="settings-modal"
+            aria-label="WebUI Settings"
             title="WebUI Settings"
           >
             <i data-lucide="settings" aria-hidden="true"></i>
@@ -163,6 +177,7 @@
             <section class="settings-section">
               <h3>Panel Visibility</h3>
               <label><input type="checkbox" id="toggle-camera" data-component-id="camera" checked> Camera View</label>
+              <label><input type="checkbox" id="toggle-printguard" data-component-id="printguard" checked> PrintGuard</label>
               <label><input type="checkbox" id="toggle-controls" data-component-id="controls" checked> Controls</label>
               <label><input type="checkbox" id="toggle-model-preview" data-component-id="model-preview" checked> Model Preview</label>
               <label><input type="checkbox" id="toggle-printer-state" data-component-id="printer-state" checked> Printer State</label>
@@ -174,7 +189,7 @@
               <label><input type="checkbox" id="toggle-job-progress" data-component-id="job-progress" checked> Job Progress</label>
               <label><input type="checkbox" id="toggle-job-details" data-component-id="job-details" checked> Job Details</label>
             </section>
-            <section class="settings-section">
+            <section class="settings-section" id="layout-customization-settings">
               <h3>Layout Customization</h3>
               <label class="toggle-edit-mode">
                 <input type="checkbox" id="toggle-edit-mode">
@@ -207,7 +222,7 @@
                   <input type="color" id="webui-theme-text" class="color-input">
                 </label>
               </div>
-              <div class="theme-buttons">
+              <div class="theme-buttons" data-control-only>
                 <button id="apply-webui-theme-btn" class="primary-btn" type="button">Apply Theme</button>
                 <button id="reset-webui-theme-btn" class="secondary-btn" type="button">Reset to Default</button>
               </div>
@@ -219,7 +234,7 @@
                 Defaults match the FlashForge-EasySSH provisioning tool.
               </p>
               <div id="ssh-settings-unavailable" class="help-text hidden">No printer is connected.</div>
-              <div class="ssh-settings-grid" id="ssh-settings-form">
+              <div class="ssh-settings-grid" id="ssh-settings-form" data-control-only>
                 <label>
                   <span>Username:</span>
                   <input type="text" id="ssh-username" autocomplete="off" spellcheck="false" placeholder="root">
@@ -238,7 +253,7 @@
                 </label>
               </div>
               <p class="help-text" id="ssh-password-hint"></p>
-              <div class="theme-buttons">
+              <div class="theme-buttons" data-control-only>
                 <button id="ssh-save-btn" class="primary-btn" type="button">Save SSH Settings</button>
                 <button id="ssh-reset-btn" class="secondary-btn" type="button">Reset to Defaults</button>
               </div>

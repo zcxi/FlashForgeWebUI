@@ -8,7 +8,7 @@
  */
 
 import type { ApiResponse, FileListResponse, WebUIJobFile } from '../app.js';
-import { state } from '../core/AppState.js';
+import { getCurrentContextId, state } from '../core/AppState.js';
 import { apiRequest } from '../core/Transport.js';
 import { $, hideElement, showElement, showToast } from '../shared/dom.js';
 import {
@@ -109,7 +109,9 @@ export async function loadFileList(source: 'recent' | 'local'): Promise<void> {
   }
 
   try {
+    const contextId = getCurrentContextId();
     const result = await apiRequest<FileListResponse>(`/api/jobs/${source}`);
+    if (contextId !== getCurrentContextId()) return;
 
     if (result.success && result.files) {
       state.jobMetadata.clear();
@@ -453,6 +455,12 @@ function closeFileModal(): void {
   } else {
     state.pendingJobStart = null;
   }
+}
+
+export function closePrinterDialogs(): void {
+  closeFileModal();
+  hideElement('temp-dialog');
+  state.jobMetadata.clear();
 }
 
 function isMaterialMatchingVisible(): boolean {

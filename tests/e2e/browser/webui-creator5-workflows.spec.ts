@@ -1,6 +1,8 @@
 /** @fileoverview Creator 5 Pro workflows across the browser, WebUI server, and emulator HTTP API. */
 
-import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import {
@@ -48,13 +50,14 @@ let wire: Awaited<ReturnType<typeof startPrinterWire>>;
 let webui: StandaloneWebUI;
 let token: string;
 let contextId: string;
+let guardDir: string;
 
 const firmwareState = async (): Promise<string | undefined> =>
   (await readEmulatorDetail(printer)).status?.toLowerCase();
 
 async function emulatorPost(
   route: '/__reset' | '/__simulate',
-  body?: { action: 'pause' | 'resume' }
+  body?: { action: 'pause' | 'resume' } | { action: 'jump'; percent: number }
 ) {
   const response = await fetch(`http://127.0.0.1:${printer.httpPort}${route}`, {
     method: 'POST',
@@ -120,9 +123,16 @@ test.beforeAll(async () => {
     },
   });
   wire = await startPrinterWire(printer.httpPort);
+  guardDir = await mkdtemp(path.join(tmpdir(), 'printguard-e2e-'));
+  await mkdir(path.join(guardDir, 'control'));
   webui = await startStandaloneWebUI({
     printers: [],
     seedPrinters: [{ ...printer, httpPort: wire.port }],
+    envOverrides: {
+      PRINTGUARD_STATE_DIR: guardDir,
+      PRINTGUARD_CONTROL_DIR: path.join(guardDir, 'control'),
+      PRINTGUARD_PRINTER_SERIAL: printer.serial,
+    },
   });
   token = await fetchApiToken(webui);
   contextId = await resolveContextId(webui, token, printer.machineName);
@@ -132,6 +142,7 @@ test.afterAll(async () => {
   await webui?.stop();
   await wire?.stop();
   await emulator?.stop();
+  if (guardDir) await rm(guardDir, { recursive: true, force: true });
 });
 
 test.beforeEach(async () => {
@@ -188,7 +199,7 @@ test('does not send a printer start command after a rejected upload', async () =
 
 test('confirms pause, resume, and manual stop against printer telemetry', async ({ page }) => {
   await startSimulatedPrint();
-  await openWithRememberedToken(page, webui, token);
+  await openWithRememberedToken(page, webui, token, 'control');
   const outcome = page.locator('#job-command-status');
   let releasePause = () => {};
   const pauseGate = new Promise<void>((resolve) => {
@@ -228,7 +239,7 @@ test('confirms pause, resume, and manual stop against printer telemetry', async 
   expect(jobActions()).toEqual(['pause', 'continue', 'cancel']);
 });
 
-test('rejects stale commands, times out an unapplied stop, and accepts the PrintGuard request shape', async ({
+test('rejects stale commands, reports an unapplied stop, and dispatches one guarded PrintGuard stop', async ({
   page,
 }) => {
   await startSimulatedPrint();
@@ -239,7 +250,7 @@ test('rejects stale commands, times out an unapplied stop, and accepts the Print
   expect(wire.commands).toHaveLength(0);
 
   await page.clock.install();
-  await openWithRememberedToken(page, webui, token);
+  await openWithRememberedToken(page, webui, token, 'control');
   wire.setOverride(({ json }) =>
     json?.payload?.args.action === 'cancel' ? acknowledged : undefined
   );
@@ -260,9 +271,67 @@ test('rejects stale commands, times out an unapplied stop, and accepts the Print
   expect(jobActions()).toEqual(['cancel']);
 
   wire.setOverride();
-  const automated = await command('control/cancel'); // PrintGuard sends only the printer context ID.
+  await emulatorPost('/__simulate', { action: 'jump', percent: 20 });
+  const detail = await readEmulatorDetail(printer);
+  const duration = detail.printDuration;
+  if (!duration || duration < 60 || detail.printFileName !== fileName)
+    throw new Error('The test needs a mature simulated print');
+  const now = Date.now() / 1000;
+  const runId = 'a'.repeat(32);
+  const attemptId = '1796845300848078542';
+  const policy = '{"threshold":0.75}';
+  const observation = { job: fileName, observed_at: now, duration, state: 'printing' };
+  const status = {
+    checked_at: now,
+    sampled_at: now,
+    run_id: runId,
+    printer_serial: printer.serial,
+    policy_revision: createHash('sha256').update(policy).digest('hex'),
+    arming_ready: true,
+    observation,
+    flagged_frames: 3,
+    defect_score: 0.96,
+    threshold: 0.75,
+  };
+  await writeFile(path.join(guardDir, 'policy.json'), policy);
+  const statusPath = path.join(guardDir, 'status.json');
+  await writeFile(statusPath, JSON.stringify({ ...status, state: 'scoring', action: 'alert' }));
+  const arm = await fetch(`${webui.baseUrl}/api/printguard/action?contextId=${contextId}`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'cancel', runId }),
+  });
+  expect(arm.status, await arm.text()).toBe(202);
+  const { revision } = JSON.parse(
+    await readFile(path.join(guardDir, 'control/action.json'), 'utf8')
+  );
+  await writeFile(
+    statusPath,
+    JSON.stringify({
+      ...status,
+      state: 'cancel-check',
+      action: 'cancel',
+      action_revision: revision,
+      cancel_attempt: { id: attemptId, at: now, state: 'requested', run_id: runId, observation },
+    })
+  );
+  const cancelBody = {
+    contextId,
+    runId,
+    revision,
+    attemptId,
+    printerSerial: printer.serial,
+    expectedJob: { fileName, observedAt: Math.floor(now * 1000), elapsedSeconds: duration },
+  };
+  const automated = await postJson<CommandResult>(
+    webui,
+    token,
+    '/api/printguard/cancel',
+    cancelBody
+  );
   expect(automated.status, automated.payload.error).toBe(200);
   await expect.poll(firmwareState, timeout).toBe('cancel');
+  expect((await postJson(webui, token, '/api/printguard/cancel', cancelBody)).status).toBe(409);
   expect(jobActions()).toEqual(['cancel', 'cancel']);
 });
 

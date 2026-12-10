@@ -14,7 +14,15 @@ import type {
   WebSocketMessage,
 } from '../app.js';
 import { showToast } from '../shared/dom.js';
-import { state } from './AppState.js';
+import { getCurrentContextId, state } from './AppState.js';
+import { isViewMode, requireControlMode } from './PrinterMode.js';
+
+// Session requests and scratch-file cleanup keep working while viewing. Other writes
+// can change printer state or shared configuration and require Control mode.
+const VIEW_MODE_POSTS = new Set(['/api/auth/login', '/api/auth/logout', '/api/jobs/upload/cancel']);
+const PRINTER_ROUTES =
+  /^\/api\/(?:printer|jobs|camera|printguard|spoolman|file-manager|calibration|ssh-settings)(?:\/|$)/;
+let reconnectTimer: number | undefined;
 
 export function buildAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
   if (state.authRequired && state.authToken) {
@@ -59,10 +67,17 @@ async function performRequest<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<ApiResponseMetadata<T>> {
+  const method = options.method?.toUpperCase() ?? 'GET';
+  const path = new URL(endpoint, window.location.href).pathname;
+  if (method !== 'GET' && method !== 'HEAD') {
+    if (method !== 'POST' || !VIEW_MODE_POSTS.has(path)) requireControlMode();
+  }
   const { headers, ...rest } = options;
+  const requestHeaders = normalizeHeaders(headers);
+  if (PRINTER_ROUTES.test(path)) requestHeaders['X-Printer-Context'] = getCurrentContextId() ?? '';
   const response = await fetch(endpoint, {
     ...rest,
-    headers: buildAuthHeaders(normalizeHeaders(headers)),
+    headers: buildAuthHeaders(requestHeaders),
   });
 
   if (response.status === 204) {
@@ -130,19 +145,23 @@ function notifyConnectionChange(connected: boolean): void {
 }
 
 export function connectWebSocket(): void {
+  if (!state.isAuthenticated || state.websocket) return;
   if (state.authRequired && !state.authToken) {
     console.error('Cannot connect WebSocket without auth token');
     return;
   }
 
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const tokenQuery = state.authRequired && state.authToken ? `?token=${state.authToken}` : '';
-  const wsUrl = `${protocol}//${window.location.host}/ws${tokenQuery}`;
+  const params = new URLSearchParams({ contextId: getCurrentContextId() ?? '' });
+  if (state.authRequired && state.authToken) params.set('token', state.authToken);
+  const wsUrl = `${protocol}//${window.location.host}/ws?${params}`;
 
   try {
-    state.websocket = new WebSocket(wsUrl);
+    const socket = new WebSocket(wsUrl);
+    state.websocket = socket;
 
-    state.websocket.onopen = () => {
+    socket.onopen = () => {
+      if (state.websocket !== socket) return;
       console.log('WebSocket connected');
       state.isConnected = true;
       state.reconnectAttempts = 0;
@@ -150,7 +169,8 @@ export function connectWebSocket(): void {
       sendCommand({ command: 'REQUEST_STATUS' });
     };
 
-    state.websocket.onmessage = (event) => {
+    socket.onmessage = (event) => {
+      if (state.websocket !== socket) return;
       try {
         const message = JSON.parse(event.data) as WebSocketMessage;
         handleWebSocketMessage(message);
@@ -159,11 +179,12 @@ export function connectWebSocket(): void {
       }
     };
 
-    state.websocket.onerror = (error) => {
+    socket.onerror = (error) => {
       console.error('WebSocket error:', error);
     };
 
-    state.websocket.onclose = () => {
+    socket.onclose = () => {
+      if (state.websocket !== socket) return;
       console.log('WebSocket disconnected');
       state.isConnected = false;
       state.websocket = null;
@@ -171,7 +192,10 @@ export function connectWebSocket(): void {
 
       if (state.isAuthenticated && state.reconnectAttempts < state.maxReconnectAttempts) {
         state.reconnectAttempts++;
-        setTimeout(() => connectWebSocket(), state.reconnectDelay * state.reconnectAttempts);
+        reconnectTimer = window.setTimeout(
+          connectWebSocket,
+          state.reconnectDelay * state.reconnectAttempts
+        );
       }
     };
   } catch (error) {
@@ -180,20 +204,29 @@ export function connectWebSocket(): void {
 }
 
 export function disconnectWebSocket(): void {
-  if (state.websocket) {
-    state.websocket.close();
-    state.websocket = null;
-  }
+  window.clearTimeout(reconnectTimer);
+  const socket = state.websocket;
+  state.websocket = null;
+  socket?.close();
+  state.isConnected = false;
+  notifyConnectionChange(false);
 }
 
 export function sendCommand(command: WebSocketCommand): void {
+  if (isViewMode() && command.command !== 'REQUEST_STATUS' && command.command !== 'PING') {
+    showToast('Switch to Control mode to change the printer.', 'error');
+    return;
+  }
   if (!state.websocket || state.websocket.readyState !== WebSocket.OPEN) {
     console.error('WebSocket not connected');
     showToast('Not connected to server', 'error');
     return;
   }
 
-  state.websocket.send(JSON.stringify(command));
+  const contextId = getCurrentContextId();
+  state.websocket.send(
+    JSON.stringify(command.command === 'REQUEST_STATUS' ? { ...command, contextId } : command)
+  );
 }
 
 function handleWebSocketMessage(message: WebSocketMessage): void {
@@ -203,6 +236,7 @@ function handleWebSocketMessage(message: WebSocketMessage): void {
       break;
 
     case 'STATUS_UPDATE':
+      if (message.contextId && message.contextId !== getCurrentContextId()) break;
       statusUpdateCallbacks.forEach((callback) => {
         callback(message.status ?? null);
       });

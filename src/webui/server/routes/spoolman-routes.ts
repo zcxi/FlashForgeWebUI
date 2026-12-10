@@ -26,17 +26,18 @@ import type { AuthenticatedRequest } from '../auth-middleware';
 import { type RouteDependencies, resolveContext, sendErrorResponse } from './route-helpers';
 
 export function registerSpoolmanRoutes(router: Router, deps: RouteDependencies): void {
-  router.get('/spoolman/config', async (_req: AuthenticatedRequest, res: Response) => {
+  router.get('/spoolman/config', async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const activeContextId = deps.contextManager.getActiveContextId();
-      if (!activeContextId) {
-        return sendErrorResponse<SpoolmanConfigResponse>(res, 503, 'No active printer context', {
+      const context = resolveContext(req, deps);
+      if (!context.success) {
+        return sendErrorResponse<SpoolmanConfigResponse>(res, context.statusCode, context.error, {
           enabled: false,
           serverUrl: '',
           updateMode: 'weight',
           contextId: null,
         });
       }
+      const activeContextId = context.contextId;
 
       const enabled =
         deps.spoolmanService.isGloballyEnabled() &&

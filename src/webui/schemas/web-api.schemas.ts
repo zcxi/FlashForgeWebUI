@@ -53,6 +53,7 @@ export const WebSocketCommandTypeSchema = z.enum(['REQUEST_STATUS', 'EXECUTE_GCO
  */
 export const WebSocketCommandSchema = z.object({
   command: WebSocketCommandTypeSchema,
+  contextId: z.string().trim().min(1).nullable().optional(),
   gcode: z.string().optional(),
   data: z.unknown().optional(),
 });

@@ -5,6 +5,7 @@
 import type { Response, Router } from 'express';
 import { sanitizeTheme } from '../../../types/config';
 import { toAppError } from '../../../utils/error.utils';
+import { effectiveWebUITheme } from '../../static/shared/theme';
 import type { StandardAPIResponse } from '../../types/web-api.types';
 import type { AuthenticatedRequest } from '../auth-middleware';
 import type { RouteDependencies } from './route-helpers';
@@ -13,7 +14,7 @@ export function registerPublicThemeRoutes(router: Router, deps: RouteDependencie
   router.get('/api/webui/theme', async (_req, res: Response) => {
     try {
       const config = deps.configManager.getConfig();
-      return res.json(config.WebUITheme);
+      return res.json(effectiveWebUITheme(config.WebUITheme));
     } catch (error) {
       const appError = toAppError(error);
       const response: StandardAPIResponse = {

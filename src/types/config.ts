@@ -29,13 +29,9 @@
  * Theme color configuration
  * Defines the color palette for the WebUI
  */
-export interface ThemeColors {
-  primary: string; // Main accent color (used for buttons, highlights)
-  secondary: string; // Secondary accent color or gradient end
-  background: string; // Base background color
-  surface: string; // Card/panel background
-  text: string; // Primary text color
-}
+import { DEFAULT_WEBUI_THEME, type ThemeColors } from '../webui/static/shared/theme';
+
+export type { ThemeColors } from '../webui/static/shared/theme';
 
 /**
  * Application configuration interface
@@ -88,13 +84,7 @@ export interface MutableAppConfig {
 /**
  * Default theme colors - dark theme matching WebUI
  */
-export const DEFAULT_THEME: ThemeColors = {
-  primary: '#4285f4', // accent blue
-  secondary: '#357abd', // gradient end
-  background: '#121212', // dark base
-  surface: '#1e1e1e', // card background
-  text: '#e0e0e0', // light text
-};
+export const DEFAULT_THEME = DEFAULT_WEBUI_THEME;
 
 /**
  * Default configuration values for standalone WebUI
